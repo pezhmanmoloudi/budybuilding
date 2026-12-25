@@ -277,9 +277,16 @@ void main() {
     await tester.tap(find.text('Ali Rezaei'));
     await tester.pumpAndSettle();
 
+    final addRecord = find.byKey(const Key('add_record'));
+    expect(find.descendant(of: addRecord, matching: find.text('Add check-in')), findsNothing);
+    expect(find.byTooltip('Add check-in'), findsOneWidget);
+    final semantics = tester.getSemantics(addRecord);
+    expect((semantics.tooltip, semantics.flagsCollection.isButton), ('Add check-in', true));
+
     await tester.longPress(find.text('2026/11/01'));
     await tester.pumpAndSettle();
     expect(find.text('1 selected'), findsOneWidget);
+    expect(addRecord, findsNothing);
 
     await tester.tap(find.byKey(const Key('trash')));
     await tester.pumpAndSettle();

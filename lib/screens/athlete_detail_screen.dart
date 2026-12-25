@@ -176,12 +176,13 @@ class _AthleteDetailScreenState extends State<AthleteDetailScreen> {
                       style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
                     ),
                   ),
-                  FilledButton.tonalIcon(
-                    key: const Key('add_record'),
-                    onPressed: _selecting ? null : _openMeasurement,
-                    icon: const Icon(Icons.add),
-                    label: Text(s.addRecord),
-                  ),
+                  if (!_selecting)
+                    IconButton.filledTonal(
+                      key: const Key('add_record'),
+                      tooltip: s.addRecord,
+                      onPressed: _openMeasurement,
+                      icon: const Icon(Icons.add),
+                    ),
                 ],
               ),
             ),
