@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:budybuling/app.dart';
 import 'package:budybuling/data/athlete_repository.dart';
 import 'package:budybuling/data/models.dart';
+import 'package:budybuling/l10n/strings.dart';
 import 'package:budybuling/screens/home_screen.dart';
 import 'package:budybuling/services/file_storage.dart';
 import 'package:budybuling/services/settings_controller.dart';
@@ -11,10 +12,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class FakeAthleteRepository implements AthleteRepository {
-  FakeAthleteRepository([List<Athlete> athletes = const []]) : _athletes = List.of(athletes);
+  FakeAthleteRepository([List<Athlete> athletes = const [], List<Measurement> measurements = const []])
+      : _athletes = List.of(athletes),
+        _measurements = List.of(measurements);
 
   final List<Athlete> _athletes;
+  final List<Measurement> _measurements;
   final List<int> deletedIds = [];
+  final List<Measurement> savedMeasurements = [];
 
   @override
   Future<List<Athlete>> listAthletes() async => List.of(_athletes);
@@ -31,7 +36,22 @@ class FakeAthleteRepository implements AthleteRepository {
   Future<List<Attachment>> attachmentsOf(int athleteId) async => const [];
 
   @override
-  Future<int> saveAthlete(Athlete athlete, {List<Attachment> added = const [], List<Attachment> removed = const []}) async =>
+  Future<List<Measurement>> measurementsOf(int athleteId) async =>
+      _measurements.where((measurement) => measurement.athleteId == athleteId).toList();
+
+  @override
+  Future<int> saveMeasurement(Measurement measurement) async {
+    savedMeasurements.add(measurement);
+    _measurements.insert(0, measurement);
+    return measurement.id ?? 999;
+  }
+
+  @override
+  Future<void> deleteMeasurement(int id) async => _measurements.removeWhere((measurement) => measurement.id == id);
+
+  @override
+  Future<int> saveAthlete(Athlete athlete,
+          {List<Attachment> added = const [], List<Attachment> removed = const []}) async =>
       athlete.id ?? 999;
 
   @override
@@ -41,11 +61,12 @@ class FakeAthleteRepository implements AthleteRepository {
   }
 }
 
-Athlete _athlete(int id, String name, {int? age, double? weight}) => Athlete(
+Athlete _athlete(int id, String first, String last, {String? phone, double? weight}) => Athlete(
       id: id,
-      fullName: name,
-      age: age,
-      weightKg: weight,
+      firstName: first,
+      lastName: last,
+      phone: phone,
+      latestWeightKg: weight,
       createdAt: DateTime(2026, 1, id),
       updatedAt: DateTime(2026, 1, id),
     );
@@ -120,8 +141,8 @@ void main() {
   testWidgets('long press selects, activates trash, and confirmed delete removes athletes', (tester) async {
     final settings = await _settings({SettingsController.localeKey: 'en'});
     final repository = FakeAthleteRepository([
-      _athlete(1, 'Ali Rezaei', age: 25, weight: 80),
-      _athlete(2, 'Sara Ahmadi', age: 31, weight: 62),
+      _athlete(1, 'Ali', 'Rezaei', weight: 80),
+      _athlete(2, 'Sara', 'Ahmadi', weight: 62),
     ]);
     await _pumpApp(tester, settings: settings, repository: repository);
     await tester.pumpAndSettle();
@@ -153,8 +174,8 @@ void main() {
   testWidgets('search filters the list in real time', (tester) async {
     final settings = await _settings({SettingsController.localeKey: 'en'});
     final repository = FakeAthleteRepository([
-      _athlete(1, 'Ali Rezaei', age: 25),
-      _athlete(2, 'Sara Ahmadi', age: 31),
+      _athlete(1, 'Ali', 'Rezaei', weight: 80),
+      _athlete(2, 'Sara', 'Ahmadi', weight: 62),
     ]);
     await _pumpApp(tester, settings: settings, repository: repository);
     await tester.pumpAndSettle();
@@ -164,7 +185,7 @@ void main() {
     expect(find.text('Sara Ahmadi'), findsOneWidget);
     expect(find.text('Ali Rezaei'), findsNothing);
 
-    await tester.enterText(find.byKey(const Key('search')), '۲۵');
+    await tester.enterText(find.byKey(const Key('search')), '۸۰');
     await tester.pumpAndSettle();
     expect(find.text('Ali Rezaei'), findsOneWidget);
     expect(find.text('Sara Ahmadi'), findsNothing);
@@ -184,5 +205,53 @@ void main() {
 
     expect(settings.themeMode, ThemeMode.dark);
     expect(Theme.of(tester.element(find.byType(HomeScreen))).brightness, Brightness.dark);
+  });
+
+  testWidgets('profile shows identity only and check-ins can be added with today as the default date', (tester) async {
+    final settings = await _settings({SettingsController.localeKey: 'en'});
+    final repository = FakeAthleteRepository(
+      [_athlete(1, 'Ali', 'Rezaei', phone: '0912', weight: 80)],
+      [
+        Measurement(
+          id: 5,
+          athleteId: 1,
+          recordedAt: DateTime(2026, 11, 1),
+          values: const {MeasureField.weight: 80, MeasureField.chest: 104},
+          createdAt: DateTime(2026, 11, 1),
+          updatedAt: DateTime(2026, 11, 1),
+        ),
+      ],
+    );
+    await _pumpApp(tester, settings: settings, repository: repository);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Ali Rezaei'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('0912'), findsOneWidget);
+    expect(find.text('Check-ins (1)'), findsOneWidget);
+    expect(find.text('2026/11/01'), findsOneWidget);
+    expect(find.text('Chest (cm)'), findsOneWidget);
+    expect(find.text('104'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('add_record')));
+    await tester.pumpAndSettle();
+
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    expect(find.text(S.of(tester.element(find.byKey(const Key('field_date')))).date(today)), findsOneWidget);
+    expect(find.text('Weight (kg)'), findsOneWidget);
+    expect(find.text('Body fat (%)'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const Key('field_weight')), '81.5');
+    await tester.enterText(find.byKey(const Key('field_arm')), '39');
+    await tester.tap(find.byKey(const Key('save')));
+    await tester.pumpAndSettle();
+
+    final saved = repository.savedMeasurements.single;
+    expect(saved.athleteId, 1);
+    expect(saved.recordedAt, today);
+    expect(saved.values, {MeasureField.weight: 81.5, MeasureField.arm: 39});
+    expect(find.text('Check-ins (2)'), findsOneWidget);
   });
 }

@@ -3,7 +3,9 @@ import 'package:sqflite/sqflite.dart';
 
 class AppDatabase {
   static const fileName = 'budybuling.db';
-  static const schemaVersion = 1;
+  static const schemaVersion = 2;
+
+  static final _whitespace = RegExp(r'\s+');
 
   static Future<Database> open({DatabaseFactory? factory, String? path}) async {
     final dbFactory = factory ?? databaseFactory;
@@ -14,11 +16,21 @@ class AppDatabase {
         version: schemaVersion,
         onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
         onCreate: _createSchema,
+        onUpgrade: _upgradeSchema,
       ),
     );
   }
 
   static Future<void> _createSchema(Database db, int version) async {
+    await _createV1(db);
+    await _migrateToV2(db);
+  }
+
+  static Future<void> _upgradeSchema(Database db, int oldVersion, int newVersion) async {
+    if (oldVersion < 2) await _migrateToV2(db);
+  }
+
+  static Future<void> _createV1(Database db) async {
     await db.execute('''
       CREATE TABLE athletes (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -46,5 +58,57 @@ class AppDatabase {
       )
     ''');
     await db.execute('CREATE INDEX idx_attachments_athlete ON attachments (athlete_id)');
+  }
+
+  // Additive only: rebuilding athletes with foreign keys on would cascade-delete attachments.
+  static Future<void> _migrateToV2(Database db) async {
+    await db.execute("ALTER TABLE athletes ADD COLUMN first_name TEXT NOT NULL DEFAULT ''");
+    await db.execute("ALTER TABLE athletes ADD COLUMN last_name TEXT NOT NULL DEFAULT ''");
+    final rows = await db.query('athletes', columns: ['id', 'full_name']);
+    for (final row in rows) {
+      final (first, last) = splitFullName(row['full_name'] as String);
+      await db.update(
+        'athletes',
+        {'first_name': first, 'last_name': last},
+        where: 'id = ?',
+        whereArgs: [row['id']],
+      );
+    }
+    await db.execute('''
+      CREATE TABLE measurements (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        athlete_id INTEGER NOT NULL,
+        recorded_at INTEGER NOT NULL,
+        weight_kg REAL,
+        height_cm REAL,
+        chest_cm REAL,
+        shoulders_cm REAL,
+        waist_cm REAL,
+        hips_cm REAL,
+        arm_cm REAL,
+        forearm_cm REAL,
+        thigh_cm REAL,
+        calf_cm REAL,
+        body_fat_pct REAL,
+        notes TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        FOREIGN KEY (athlete_id) REFERENCES athletes (id) ON DELETE CASCADE
+      )
+    ''');
+    await db.execute('CREATE INDEX idx_measurements_athlete ON measurements (athlete_id, recorded_at)');
+    await db.execute('''
+      INSERT INTO measurements (athlete_id, recorded_at, weight_kg, height_cm, created_at, updated_at)
+      SELECT id, created_at, weight_kg, height_cm, created_at, updated_at
+      FROM athletes
+      WHERE weight_kg IS NOT NULL OR height_cm IS NOT NULL
+    ''');
+  }
+
+  static (String, String) splitFullName(String fullName) {
+    final trimmed = fullName.trim();
+    final match = _whitespace.firstMatch(trimmed);
+    if (match == null) return (trimmed, '');
+    return (trimmed.substring(0, match.start), trimmed.substring(match.end));
   }
 }

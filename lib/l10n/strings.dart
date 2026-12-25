@@ -17,7 +17,7 @@ class S {
 
   String get appName => 'budybuling';
   String get tagline => _t('Athlete manager', 'مدیریت ورزشکاران');
-  String get searchHint => _t('Search name, phone, age or weight', 'جستجوی نام، تلفن، سن یا وزن');
+  String get searchHint => _t('Search name, phone or weight', 'جستجوی نام، تلفن یا وزن');
   String get clearSearch => _t('Clear search', 'پاک کردن جستجو');
   String get sortBy => _t('Sort by', 'مرتب‌سازی بر اساس');
   String get ascending => _t('Ascending', 'صعودی');
@@ -41,16 +41,20 @@ class S {
   String get emptyTitle => _t('No athletes yet', 'هنوز ورزشکاری ثبت نشده است');
   String get emptySubtitle => _t('Tap + to add your first athlete.', 'برای افزودن اولین ورزشکار روی + بزنید.');
   String get noResults => _t('No athletes match your search', 'ورزشکاری با این جستجو پیدا نشد');
-  String get noResultsHint =>
-      _t('Try another name, phone, age or weight.', 'نام، تلفن، سن یا وزن دیگری را امتحان کنید.');
+  String get noResultsHint => _t('Try another name, phone or weight.', 'نام، تلفن یا وزن دیگری را امتحان کنید.');
   String get details => _t('Details', 'مشخصات');
-  String get fullName => _t('Full name', 'نام و نام خانوادگی');
+  String get firstName => _t('First name', 'نام');
+  String get lastName => _t('Last name', 'نام خانوادگی');
   String get phone => _t('Phone number', 'شماره تلفن');
-  String get age => _t('Age', 'سن');
-  String get height => _t('Height (cm)', 'قد (سانتی‌متر)');
-  String get weight => _t('Weight (kg)', 'وزن (کیلوگرم)');
-  String get years => _t('yrs', 'سال');
   String get kg => _t('kg', 'کیلو');
+  String get records => _t('Check-ins', 'سوابق اندازه‌گیری');
+  String get addRecord => _t('Add check-in', 'افزودن اندازه‌گیری');
+  String get editRecord => _t('Edit check-in', 'ویرایش اندازه‌گیری');
+  String get noRecords => _t('No check-ins yet', 'هنوز اندازه‌گیری ثبت نشده');
+  String get recordDate => _t('Date', 'تاریخ');
+  String get measurements => _t('Measurements', 'اندازه‌ها');
+  String get notes => _t('Notes', 'یادداشت');
+  String get deleteRecordTitle => _t('Delete check-in', 'حذف اندازه‌گیری');
   String get requiredField => _t('This field is required', 'این فیلد الزامی است');
   String get invalidNumber => _t('Enter a valid number', 'یک عدد معتبر وارد کنید');
   String get bmi => _t('BMI', 'شاخص توده بدنی (BMI)');
@@ -81,9 +85,22 @@ class S {
 
   String sortLabel(SortField field) => switch (field) {
         SortField.name => _t('Name', 'نام'),
-        SortField.age => _t('Age', 'سن'),
         SortField.weight => _t('Weight', 'وزن'),
         SortField.dateAdded => _t('Date added', 'تاریخ ثبت'),
+      };
+
+  String measureLabel(MeasureField field) => switch (field) {
+        MeasureField.weight => _t('Weight (kg)', 'وزن (کیلوگرم)'),
+        MeasureField.height => _t('Height (cm)', 'قد (سانتی‌متر)'),
+        MeasureField.chest => _t('Chest (cm)', 'سینه (سانتی‌متر)'),
+        MeasureField.shoulders => _t('Shoulders (cm)', 'شانه (سانتی‌متر)'),
+        MeasureField.waist => _t('Waist (cm)', 'کمر (سانتی‌متر)'),
+        MeasureField.hips => _t('Hips (cm)', 'باسن (سانتی‌متر)'),
+        MeasureField.arm => _t('Arm (cm)', 'بازو (سانتی‌متر)'),
+        MeasureField.forearm => _t('Forearm (cm)', 'ساعد (سانتی‌متر)'),
+        MeasureField.thigh => _t('Thigh (cm)', 'ران (سانتی‌متر)'),
+        MeasureField.calf => _t('Calf (cm)', 'ساق پا (سانتی‌متر)'),
+        MeasureField.bodyFat => _t('Body fat (%)', 'چربی بدن (٪)'),
       };
 
   String themeLabel(ThemeMode mode) => switch (mode) {

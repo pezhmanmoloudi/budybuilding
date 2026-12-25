@@ -21,21 +21,46 @@ void main() {
     });
   });
 
-  test('Athlete survives a database map round trip', () {
+  test('Athlete survives a database map round trip and keeps full_name in sync', () {
     final athlete = Athlete(
-      fullName: 'Ali',
+      firstName: 'Ali',
+      lastName: 'Rezaei',
       phone: '0912',
-      age: 25,
-      heightCm: 180,
-      weightKg: 80.5,
       createdAt: DateTime.fromMillisecondsSinceEpoch(1000),
       updatedAt: DateTime.fromMillisecondsSinceEpoch(2000),
     );
-    final restored = Athlete.fromMap({...athlete.toMap(), 'id': 7});
+    final map = athlete.toMap();
+    expect(map['full_name'], 'Ali Rezaei');
+    final restored = Athlete.fromMap({...map, 'id': 7, 'latest_weight_kg': 80.5});
     expect(restored.id, 7);
-    expect(restored.fullName, 'Ali');
-    expect(restored.weightKg, 80.5);
+    expect(restored.fullName, 'Ali Rezaei');
+    expect(restored.latestWeightKg, 80.5);
     expect(restored.createdAt, athlete.createdAt);
+  });
+
+  test('fullName has no trailing space without a last name', () {
+    final athlete = Athlete(firstName: 'Ali', createdAt: DateTime(2026), updatedAt: DateTime(2026));
+    expect(athlete.fullName, 'Ali');
+  });
+
+  test('Measurement survives a database map round trip and computes BMI', () {
+    final measurement = Measurement(
+      athleteId: 3,
+      recordedAt: DateTime(2026, 12, 1),
+      values: const {MeasureField.weight: 80, MeasureField.height: 180, MeasureField.arm: 38.5},
+      notes: 'Cycle 2',
+      createdAt: DateTime.fromMillisecondsSinceEpoch(1000),
+      updatedAt: DateTime.fromMillisecondsSinceEpoch(2000),
+    );
+    final map = measurement.toMap();
+    expect(map['chest_cm'], isNull);
+    final restored = Measurement.fromMap({...map, 'id': 4});
+    expect(restored.id, 4);
+    expect(restored.athleteId, 3);
+    expect(restored.recordedAt, DateTime(2026, 12, 1));
+    expect(restored.values, {MeasureField.weight: 80, MeasureField.height: 180, MeasureField.arm: 38.5});
+    expect(restored.notes, 'Cycle 2');
+    expect(restored.bmi!.toStringAsFixed(1), '24.7');
   });
 
   test('Attachment stores media type and extension', () {

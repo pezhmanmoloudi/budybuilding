@@ -1,7 +1,7 @@
 import '../data/models.dart';
 import 'text_utils.dart';
 
-enum SortField { name, age, weight, dateAdded }
+enum SortField { name, weight, dateAdded }
 
 final _phoneSeparators = RegExp(r'[\s\-()]');
 
@@ -14,8 +14,7 @@ bool matchesQuery(Athlete athlete, String query) {
     normalizeText(athlete.fullName),
     phone,
     phone.replaceAll(_phoneSeparators, ''),
-    if (athlete.age != null) '${athlete.age}',
-    if (athlete.weightKg != null) formatNumber(athlete.weightKg!),
+    if (athlete.latestWeightKg != null) formatNumber(athlete.latestWeightKg!),
   ];
   return tokens.every((token) => fields.any((field) => field.contains(token)));
 }
@@ -23,8 +22,7 @@ bool matchesQuery(Athlete athlete, String query) {
 List<Athlete> sortAthletes(Iterable<Athlete> athletes, SortField field, {required bool ascending}) {
   Comparable<Object>? keyOf(Athlete athlete) => (switch (field) {
         SortField.name => normalizeText(athlete.fullName),
-        SortField.age => athlete.age,
-        SortField.weight => athlete.weightKg,
+        SortField.weight => athlete.latestWeightKg,
         SortField.dateAdded => athlete.createdAt.millisecondsSinceEpoch,
       }) as Comparable<Object>?;
 

@@ -9,6 +9,7 @@ import '../services/file_storage.dart';
 import '../utils/text_utils.dart';
 import '../widgets/document_tile.dart';
 import '../widgets/media_thumbnail.dart';
+import '../widgets/section_card.dart';
 
 class AthleteFormScreen extends StatefulWidget {
   const AthleteFormScreen({
@@ -31,11 +32,9 @@ class AthleteFormScreen extends StatefulWidget {
 class _AthleteFormScreenState extends State<AthleteFormScreen> {
   final _formKey = GlobalKey<FormState>();
   final _picker = ImagePicker();
-  late final _name = TextEditingController(text: widget.athlete?.fullName);
+  late final _firstName = TextEditingController(text: widget.athlete?.firstName);
+  late final _lastName = TextEditingController(text: widget.athlete?.lastName);
   late final _phone = TextEditingController(text: widget.athlete?.phone);
-  late final _age = TextEditingController(text: widget.athlete?.age?.toString());
-  late final _height = TextEditingController(text: _numberText(widget.athlete?.heightCm));
-  late final _weight = TextEditingController(text: _numberText(widget.athlete?.weightKg));
   late final List<Attachment> _kept = List.of(widget.attachments);
   final List<Attachment> _added = [];
   final List<Attachment> _removed = [];
@@ -45,11 +44,9 @@ class _AthleteFormScreenState extends State<AthleteFormScreen> {
   bool get _isEditing => widget.athlete != null;
   List<Attachment> get _all => [..._kept, ..._added];
 
-  static String? _numberText(double? value) => value == null ? null : formatNumber(value);
-
   @override
   void dispose() {
-    for (final controller in [_name, _phone, _age, _height, _weight]) {
+    for (final controller in [_firstName, _lastName, _phone]) {
       controller.dispose();
     }
     super.dispose();
@@ -155,14 +152,6 @@ class _AthleteFormScreenState extends State<AthleteFormScreen> {
     if (mounted) Navigator.of(context).pop();
   }
 
-  String? _validateNumber(String? value, {required double min, required double max, bool integer = false}) {
-    final text = value?.trim() ?? '';
-    if (text.isEmpty) return null;
-    final number = parseLocalizedNumber(text);
-    final valid = number != null && number >= min && number <= max && (!integer || number == number.roundToDouble());
-    return valid ? null : S.of(context).invalidNumber;
-  }
-
   Future<void> _save() async {
     if (_saving || _importing || !_formKey.currentState!.validate()) return;
     setState(() => _saving = true);
@@ -170,11 +159,9 @@ class _AthleteFormScreenState extends State<AthleteFormScreen> {
     final phone = normalizeDigits(_phone.text).trim();
     final athlete = Athlete(
       id: widget.athlete?.id,
-      fullName: _name.text.trim(),
+      firstName: _firstName.text.trim(),
+      lastName: _lastName.text.trim(),
       phone: phone.isEmpty ? null : phone,
-      age: parseLocalizedNumber(_age.text)?.round(),
-      heightCm: parseLocalizedNumber(_height.text),
-      weightKg: parseLocalizedNumber(_weight.text),
       createdAt: widget.athlete?.createdAt ?? now,
       updatedAt: now,
     );
@@ -216,75 +203,40 @@ class _AthleteFormScreenState extends State<AthleteFormScreen> {
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
             children: [
               if (_importing) const Padding(padding: EdgeInsets.only(bottom: 8), child: LinearProgressIndicator()),
-              _SectionCard(
+              SectionCard(
                 title: s.details,
                 icon: Icons.person_outline,
                 child: Column(
                   children: [
                     TextFormField(
-                      key: const Key('field_name'),
-                      controller: _name,
+                      key: const Key('field_first_name'),
+                      controller: _firstName,
                       textCapitalization: TextCapitalization.words,
                       textInputAction: TextInputAction.next,
-                      decoration: _decoration(s.fullName, Icons.badge_outlined),
+                      decoration: fieldDecoration(s.firstName, Icons.badge_outlined),
                       validator: (value) => (value == null || value.trim().isEmpty) ? s.requiredField : null,
+                    ),
+                    gap,
+                    TextFormField(
+                      key: const Key('field_last_name'),
+                      controller: _lastName,
+                      textCapitalization: TextCapitalization.words,
+                      textInputAction: TextInputAction.next,
+                      decoration: fieldDecoration(s.lastName, Icons.badge_outlined),
                     ),
                     gap,
                     TextFormField(
                       key: const Key('field_phone'),
                       controller: _phone,
                       keyboardType: TextInputType.phone,
-                      textInputAction: TextInputAction.next,
-                      decoration: _decoration(s.phone, Icons.phone_outlined),
-                    ),
-                    gap,
-                    TextFormField(
-                      key: const Key('field_age'),
-                      controller: _age,
-                      keyboardType: TextInputType.number,
-                      textInputAction: TextInputAction.next,
-                      decoration: _decoration(s.age, Icons.cake_outlined),
-                      validator: (value) => _validateNumber(value, min: 1, max: 120, integer: true),
-                    ),
-                    gap,
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: TextFormField(
-                            key: const Key('field_height'),
-                            controller: _height,
-                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                            textInputAction: TextInputAction.next,
-                            decoration: _decoration(s.height, Icons.height),
-                            validator: (value) => _validateNumber(value, min: 50, max: 260),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: TextFormField(
-                            key: const Key('field_weight'),
-                            controller: _weight,
-                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                            textInputAction: TextInputAction.done,
-                            decoration: _decoration(s.weight, Icons.monitor_weight_outlined),
-                            validator: (value) => _validateNumber(value, min: 20, max: 400),
-                          ),
-                        ),
-                      ],
-                    ),
-                    gap,
-                    ListenableBuilder(
-                      listenable: Listenable.merge([_height, _weight]),
-                      builder: (context, _) => _BmiPreview(
-                        bmi: calculateBmi(parseLocalizedNumber(_height.text), parseLocalizedNumber(_weight.text)),
-                      ),
+                      textInputAction: TextInputAction.done,
+                      decoration: fieldDecoration(s.phone, Icons.phone_outlined),
                     ),
                   ],
                 ),
               ),
               const SizedBox(height: 16),
-              _SectionCard(
+              SectionCard(
                 title: s.mediaSection,
                 icon: Icons.photo_library_outlined,
                 child: Column(
@@ -339,7 +291,7 @@ class _AthleteFormScreenState extends State<AthleteFormScreen> {
                 ),
               ),
               const SizedBox(height: 16),
-              _SectionCard(
+              SectionCard(
                 title: s.documentsSection,
                 icon: Icons.folder_outlined,
                 child: Column(
@@ -392,78 +344,6 @@ class _AthleteFormScreenState extends State<AthleteFormScreen> {
             ),
           ),
         ),
-      ),
-    );
-  }
-
-  InputDecoration _decoration(String label, IconData icon) => InputDecoration(
-        labelText: label,
-        prefixIcon: Icon(icon),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
-      );
-}
-
-class _SectionCard extends StatelessWidget {
-  const _SectionCard({required this.title, required this.icon, required this.child});
-
-  final String title;
-  final IconData icon;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.6)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Icon(icon, size: 20, color: scheme.primary),
-              const SizedBox(width: 8),
-              Text(title, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
-            ],
-          ),
-          const SizedBox(height: 14),
-          child,
-        ],
-      ),
-    );
-  }
-}
-
-class _BmiPreview extends StatelessWidget {
-  const _BmiPreview({required this.bmi});
-
-  final double? bmi;
-
-  @override
-  Widget build(BuildContext context) {
-    final s = S.of(context);
-    final scheme = Theme.of(context).colorScheme;
-    final value = bmi;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(color: scheme.primaryContainer.withValues(alpha: 0.5), borderRadius: BorderRadius.circular(12)),
-      child: Row(
-        children: [
-          Icon(Icons.speed, size: 20, color: scheme.primary),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              value == null
-                  ? s.bmiUnavailable
-                  : '${s.bmi}: ${s.digits(value.toStringAsFixed(1))} · ${s.bmiLabel(BmiCategory.of(value))}',
-            ),
-          ),
-        ],
       ),
     );
   }

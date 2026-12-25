@@ -3,12 +3,12 @@ import 'package:budybuling/utils/athlete_search.dart';
 import 'package:budybuling/utils/text_utils.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-Athlete _athlete(int id, String name, {String? phone, int? age, double? weight}) => Athlete(
+Athlete _athlete(int id, String first, {String last = '', String? phone, double? weight}) => Athlete(
       id: id,
-      fullName: name,
+      firstName: first,
+      lastName: last,
       phone: phone,
-      age: age,
-      weightKg: weight,
+      latestWeightKg: weight,
       createdAt: DateTime(2026, 1, id),
       updatedAt: DateTime(2026, 1, id),
     );
@@ -56,22 +56,23 @@ void main() {
   });
 
   group('matchesQuery', () {
-    final ali = _athlete(1, 'علی کریمی', phone: '0912 345 6789', age: 25, weight: 80);
-    final sara = _athlete(2, 'Sara Ahmadi', phone: '09351112233', age: 31, weight: 62.5);
+    final ali = _athlete(1, 'علی', last: 'کریمی', phone: '0912 345 6789', weight: 80);
+    final sara = _athlete(2, 'Sara', last: 'Ahmadi', phone: '09351112233', weight: 62.5);
 
     test('matches every field with Persian or English input', () {
       expect(matchesQuery(ali, 'علي'), isTrue);
+      expect(matchesQuery(ali, 'کريمی'), isTrue);
       expect(matchesQuery(ali, '۰۹۱۲۳۴۵'), isTrue);
       expect(matchesQuery(ali, '09123456789'), isTrue);
-      expect(matchesQuery(ali, '۲۵'), isTrue);
-      expect(matchesQuery(ali, '80'), isTrue);
+      expect(matchesQuery(ali, '۸۰'), isTrue);
       expect(matchesQuery(sara, 'SARA'), isTrue);
+      expect(matchesQuery(sara, 'ahmadi'), isTrue);
       expect(matchesQuery(sara, '62.5'), isTrue);
     });
 
     test('requires every word to match some field', () {
-      expect(matchesQuery(sara, 'sara 31'), isTrue);
-      expect(matchesQuery(sara, 'sara 25'), isFalse);
+      expect(matchesQuery(sara, 'sara ahmadi'), isTrue);
+      expect(matchesQuery(sara, 'sara 80'), isFalse);
     });
 
     test('an empty query matches everything', () {
@@ -81,8 +82,8 @@ void main() {
 
   group('sortAthletes', () {
     final athletes = [
-      _athlete(1, 'bob', age: 40, weight: 90),
-      _athlete(2, 'Ali', age: 22),
+      _athlete(1, 'bob', weight: 90),
+      _athlete(2, 'Ali'),
       _athlete(3, 'Sara', weight: 60),
     ];
 
@@ -93,12 +94,7 @@ void main() {
       expect(ids(sortAthletes(athletes, SortField.name, ascending: false)), [3, 1, 2]);
     });
 
-    test('sorts by age with missing values last in both directions', () {
-      expect(ids(sortAthletes(athletes, SortField.age, ascending: true)), [2, 1, 3]);
-      expect(ids(sortAthletes(athletes, SortField.age, ascending: false)), [1, 2, 3]);
-    });
-
-    test('sorts by weight with missing values last', () {
+    test('sorts by latest weight with missing values last in both directions', () {
       expect(ids(sortAthletes(athletes, SortField.weight, ascending: true)), [3, 1, 2]);
       expect(ids(sortAthletes(athletes, SortField.weight, ascending: false)), [1, 3, 2]);
     });

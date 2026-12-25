@@ -6,7 +6,9 @@ Offline-first Android app for managing bodybuilding athletes.
 - Persian (FA, RTL) by default. English (EN, LTR) is available from the globe icon.
 - Light, Dark and Auto themes.
 - Search works in Persian and English, with sorting and long-press multi-delete.
-- Athlete profiles show BMI, a media gallery and a documents list.
+- Athlete profiles hold identity only (first name, last name, phone), plus a media gallery and a documents list.
+- Each athlete has dated check-ins (newest first) for monthly progress and new program cycles: weight (kg), height, chest, shoulders, waist, hips, arm, forearm, thigh, calf (cm), body fat (%), notes and BMI. The date defaults to today and can be backdated.
+- Upgrading from 1.0 keeps all data: names are split into first/last name, and old height/weight become the first check-in.
 
 The APK is built on GitHub Actions, so this Mac needs no Flutter, Android SDK or JDK.
 

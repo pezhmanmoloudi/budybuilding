@@ -23,43 +23,106 @@ enum BmiCategory {
 class Athlete {
   const Athlete({
     this.id,
-    required this.fullName,
+    required this.firstName,
+    this.lastName = '',
     this.phone,
-    this.age,
-    this.heightCm,
-    this.weightKg,
     required this.createdAt,
     required this.updatedAt,
+    this.latestWeightKg,
   });
 
   factory Athlete.fromMap(Map<String, Object?> map) => Athlete(
         id: map['id'] as int?,
-        fullName: map['full_name'] as String,
+        firstName: map['first_name'] as String,
+        lastName: map['last_name'] as String? ?? '',
         phone: map['phone'] as String?,
-        age: map['age'] as int?,
-        heightCm: (map['height_cm'] as num?)?.toDouble(),
-        weightKg: (map['weight_kg'] as num?)?.toDouble(),
+        createdAt: DateTime.fromMillisecondsSinceEpoch(map['created_at'] as int),
+        updatedAt: DateTime.fromMillisecondsSinceEpoch(map['updated_at'] as int),
+        latestWeightKg: (map['latest_weight_kg'] as num?)?.toDouble(),
+      );
+
+  final int? id;
+  final String firstName;
+  final String lastName;
+  final String? phone;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  final double? latestWeightKg;
+
+  String get fullName => '$firstName $lastName'.trim();
+
+  // full_name is a NOT NULL column from schema v1, so it is kept in sync.
+  Map<String, Object?> toMap() => {
+        'first_name': firstName,
+        'last_name': lastName,
+        'full_name': fullName,
+        'phone': phone,
+        'created_at': createdAt.millisecondsSinceEpoch,
+        'updated_at': updatedAt.millisecondsSinceEpoch,
+      };
+}
+
+enum MeasureField {
+  weight('weight_kg', 20, 400),
+  height('height_cm', 50, 260),
+  chest('chest_cm', 30, 250),
+  shoulders('shoulders_cm', 30, 250),
+  waist('waist_cm', 30, 250),
+  hips('hips_cm', 30, 250),
+  arm('arm_cm', 10, 100),
+  forearm('forearm_cm', 10, 100),
+  thigh('thigh_cm', 20, 150),
+  calf('calf_cm', 10, 100),
+  bodyFat('body_fat_pct', 1, 75);
+
+  const MeasureField(this.column, this.min, this.max);
+
+  final String column;
+  final double min;
+  final double max;
+}
+
+class Measurement {
+  const Measurement({
+    this.id,
+    required this.athleteId,
+    required this.recordedAt,
+    this.values = const {},
+    this.notes,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+
+  factory Measurement.fromMap(Map<String, Object?> map) => Measurement(
+        id: map['id'] as int?,
+        athleteId: map['athlete_id'] as int,
+        recordedAt: DateTime.fromMillisecondsSinceEpoch(map['recorded_at'] as int),
+        values: {
+          for (final field in MeasureField.values)
+            if (map[field.column] != null) field: (map[field.column] as num).toDouble(),
+        },
+        notes: map['notes'] as String?,
         createdAt: DateTime.fromMillisecondsSinceEpoch(map['created_at'] as int),
         updatedAt: DateTime.fromMillisecondsSinceEpoch(map['updated_at'] as int),
       );
 
   final int? id;
-  final String fullName;
-  final String? phone;
-  final int? age;
-  final double? heightCm;
-  final double? weightKg;
+  final int athleteId;
+  final DateTime recordedAt;
+  final Map<MeasureField, double> values;
+  final String? notes;
   final DateTime createdAt;
   final DateTime updatedAt;
 
-  double? get bmi => calculateBmi(heightCm, weightKg);
+  double? operator [](MeasureField field) => values[field];
+
+  double? get bmi => calculateBmi(values[MeasureField.height], values[MeasureField.weight]);
 
   Map<String, Object?> toMap() => {
-        'full_name': fullName,
-        'phone': phone,
-        'age': age,
-        'height_cm': heightCm,
-        'weight_kg': weightKg,
+        'athlete_id': athleteId,
+        'recorded_at': recordedAt.millisecondsSinceEpoch,
+        for (final field in MeasureField.values) field.column: values[field],
+        'notes': notes,
         'created_at': createdAt.millisecondsSinceEpoch,
         'updated_at': updatedAt.millisecondsSinceEpoch,
       };

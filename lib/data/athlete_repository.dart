@@ -9,13 +9,23 @@ class AthleteRepository {
   final Database _db;
   final FileStorage _storage;
 
+  static const _athleteSelect = '''
+    SELECT a.*, (
+      SELECT m.weight_kg FROM measurements m
+      WHERE m.athlete_id = a.id AND m.weight_kg IS NOT NULL
+      ORDER BY m.recorded_at DESC, m.id DESC
+      LIMIT 1
+    ) AS latest_weight_kg
+    FROM athletes a
+  ''';
+
   Future<List<Athlete>> listAthletes() async {
-    final rows = await _db.query('athletes', orderBy: 'created_at DESC, id DESC');
+    final rows = await _db.rawQuery('$_athleteSelect ORDER BY a.created_at DESC, a.id DESC');
     return rows.map(Athlete.fromMap).toList();
   }
 
   Future<Athlete?> getAthlete(int id) async {
-    final rows = await _db.query('athletes', where: 'id = ?', whereArgs: [id], limit: 1);
+    final rows = await _db.rawQuery('$_athleteSelect WHERE a.id = ? LIMIT 1', [id]);
     return rows.isEmpty ? null : Athlete.fromMap(rows.first);
   }
 
@@ -27,6 +37,28 @@ class AthleteRepository {
       orderBy: 'created_at ASC, id ASC',
     );
     return rows.map(Attachment.fromMap).toList();
+  }
+
+  Future<List<Measurement>> measurementsOf(int athleteId) async {
+    final rows = await _db.query(
+      'measurements',
+      where: 'athlete_id = ?',
+      whereArgs: [athleteId],
+      orderBy: 'recorded_at DESC, id DESC',
+    );
+    return rows.map(Measurement.fromMap).toList();
+  }
+
+  Future<int> saveMeasurement(Measurement measurement) async {
+    final values = measurement.toMap();
+    final existingId = measurement.id;
+    if (existingId == null) return _db.insert('measurements', values);
+    await _db.update('measurements', values, where: 'id = ?', whereArgs: [existingId]);
+    return existingId;
+  }
+
+  Future<void> deleteMeasurement(int id) async {
+    await _db.delete('measurements', where: 'id = ?', whereArgs: [id]);
   }
 
   Future<int> saveAthlete(

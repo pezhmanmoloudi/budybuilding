@@ -421,11 +421,8 @@ class _AthleteCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (athlete.age != null) _InfoChip(label: '${s.digits(athlete.age!)} ${s.years}'),
-                if (athlete.weightKg != null) ...[
-                  const SizedBox(width: 6),
-                  _InfoChip(label: '${s.digits(formatNumber(athlete.weightKg!))} ${s.kg}'),
-                ],
+                if (athlete.latestWeightKg != null)
+                  _InfoChip(label: '${s.digits(formatNumber(athlete.latestWeightKg!))} ${s.kg}'),
               ],
             ),
           ),
