@@ -443,4 +443,22 @@ void main() {
     expect(titles(), isEmpty);
     expect(find.text('No check-ins match your search'), findsOneWidget);
   });
+
+  testWidgets('add check-in is icon-only in Persian and hidden while selecting', (tester) async {
+    final settings = await _settings();
+    await _pumpApp(tester, settings: settings, repository: _aliWithCheckIn());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ali Rezaei'));
+    await tester.pumpAndSettle();
+
+    final addRecord = find.byKey(const Key('add_record'));
+    expect(find.descendant(of: addRecord, matching: find.byIcon(Icons.add)), findsOneWidget);
+    expect(find.descendant(of: addRecord, matching: find.byType(Text)), findsNothing);
+    expect(tester.getSemantics(addRecord).tooltip, 'افزودن اندازه‌گیری');
+
+    await tester.longPress(find.text('۲۰۲۶/۱۱/۰۱'));
+    await tester.pumpAndSettle();
+    expect(find.text('۱ مورد انتخاب شد'), findsOneWidget);
+    expect(addRecord, findsNothing);
+  });
 }
