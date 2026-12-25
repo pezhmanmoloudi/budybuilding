@@ -49,32 +49,20 @@ class AthleteRepository {
     return rows.map(Measurement.fromMap).toList();
   }
 
-  Future<int> saveMeasurement(Measurement measurement) async {
-    final values = measurement.toMap();
-    final existingId = measurement.id;
-    if (existingId == null) return _db.insert('measurements', values);
-    await _db.update('measurements', values, where: 'id = ?', whereArgs: [existingId]);
-    return existingId;
-  }
-
-  Future<void> deleteMeasurement(int id) async {
-    await _db.delete('measurements', where: 'id = ?', whereArgs: [id]);
-  }
-
-  Future<int> saveAthlete(
-    Athlete athlete, {
+  Future<int> saveMeasurement(
+    Measurement measurement, {
     List<Attachment> added = const [],
     List<Attachment> removed = const [],
   }) async {
-    final athleteId = await _db.transaction((txn) async {
-      final values = athlete.toMap();
-      final existingId = athlete.id;
-      final id = existingId ?? await txn.insert('athletes', values);
+    final measurementId = await _db.transaction((txn) async {
+      final values = measurement.toMap();
+      final existingId = measurement.id;
+      final id = existingId ?? await txn.insert('measurements', values);
       if (existingId != null) {
-        await txn.update('athletes', values, where: 'id = ?', whereArgs: [existingId]);
+        await txn.update('measurements', values, where: 'id = ?', whereArgs: [existingId]);
       }
       for (final attachment in added) {
-        await txn.insert('attachments', attachment.toMap(athleteId: id));
+        await txn.insert('attachments', attachment.toMap(athleteId: measurement.athleteId, measurementId: id));
       }
       for (final attachment in removed) {
         if (attachment.id != null) {
@@ -86,7 +74,31 @@ class AthleteRepository {
     for (final attachment in removed) {
       await _storage.delete(attachment.relPath);
     }
-    return athleteId;
+    return measurementId;
+  }
+
+  Future<void> deleteMeasurements(Iterable<int> ids) async {
+    final idList = ids.toList();
+    if (idList.isEmpty) return;
+    final placeholders = List.filled(idList.length, '?').join(', ');
+    final rows = await _db.query(
+      'attachments',
+      columns: ['rel_path'],
+      where: 'measurement_id IN ($placeholders)',
+      whereArgs: idList,
+    );
+    await _db.delete('measurements', where: 'id IN ($placeholders)', whereArgs: idList);
+    for (final row in rows) {
+      await _storage.delete(row['rel_path'] as String);
+    }
+  }
+
+  Future<int> saveAthlete(Athlete athlete) async {
+    final values = athlete.toMap();
+    final existingId = athlete.id;
+    if (existingId == null) return _db.insert('athletes', values);
+    await _db.update('athletes', values, where: 'id = ?', whereArgs: [existingId]);
+    return existingId;
   }
 
   Future<void> deleteAthletes(Iterable<int> ids) async {

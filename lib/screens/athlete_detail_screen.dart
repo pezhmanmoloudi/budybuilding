@@ -1,17 +1,15 @@
 import 'package:flutter/material.dart';
-import 'package:open_filex/open_filex.dart';
 
 import '../data/athlete_repository.dart';
 import '../data/models.dart';
 import '../l10n/strings.dart';
 import '../services/file_storage.dart';
 import '../utils/text_utils.dart';
-import '../widgets/document_tile.dart';
+import '../widgets/confirm_delete_dialog.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/media_thumbnail.dart';
 import 'athlete_form_screen.dart';
 import 'measurement_form_screen.dart';
-import 'media_viewer_screen.dart';
 
 class AthleteDetailScreen extends StatefulWidget {
   const AthleteDetailScreen({super.key, required this.athleteId, required this.repository, required this.storage});
@@ -25,10 +23,13 @@ class AthleteDetailScreen extends StatefulWidget {
 }
 
 class _AthleteDetailScreenState extends State<AthleteDetailScreen> {
+  final _selectedIds = <int>{};
   Athlete? _athlete;
-  List<Attachment> _attachments = const [];
+  Map<int?, List<Attachment>> _attachmentsByRecord = const {};
   List<Measurement> _measurements = const [];
   bool _loading = true;
+
+  bool get _selecting => _selectedIds.isNotEmpty;
 
   @override
   void initState() {
@@ -41,24 +42,34 @@ class _AthleteDetailScreenState extends State<AthleteDetailScreen> {
     final attachments = await widget.repository.attachmentsOf(widget.athleteId);
     final measurements = await widget.repository.measurementsOf(widget.athleteId);
     if (!mounted) return;
+    final byRecord = <int?, List<Attachment>>{};
+    for (final attachment in attachments) {
+      byRecord.putIfAbsent(attachment.measurementId, () => []).add(attachment);
+    }
     setState(() {
       _athlete = athlete;
-      _attachments = attachments;
+      _attachmentsByRecord = byRecord;
       _measurements = measurements;
       _loading = false;
+      _selectedIds.retainAll(measurements.map((measurement) => measurement.id));
     });
   }
 
+  List<Attachment> _attachmentsOf(Measurement measurement) => _attachmentsByRecord[measurement.id] ?? const [];
+
+  void _toggleSelection(Measurement measurement) {
+    final id = measurement.id;
+    if (id == null) return;
+    setState(() {
+      if (!_selectedIds.remove(id)) _selectedIds.add(id);
+    });
+  }
+
+  void _clearSelection() => setState(_selectedIds.clear);
+
   Future<void> _edit(Athlete athlete) async {
     final savedId = await Navigator.of(context).push<int>(
-      MaterialPageRoute(
-        builder: (_) => AthleteFormScreen(
-          repository: widget.repository,
-          storage: widget.storage,
-          athlete: athlete,
-          attachments: _attachments,
-        ),
-      ),
+      MaterialPageRoute(builder: (_) => AthleteFormScreen(repository: widget.repository, athlete: athlete)),
     );
     if (savedId != null) await _load();
   }
@@ -68,34 +79,32 @@ class _AthleteDetailScreenState extends State<AthleteDetailScreen> {
       MaterialPageRoute(
         builder: (_) => MeasurementFormScreen(
           repository: widget.repository,
+          storage: widget.storage,
           athleteId: widget.athleteId,
           measurement: measurement,
+          attachments: measurement == null ? const [] : _attachmentsOf(measurement),
         ),
       ),
     );
     if (changed == true) await _load();
   }
 
-  Future<void> _openDocument(Attachment document) async {
-    final message = S.of(context).cannotOpen;
-    final messenger = ScaffoldMessenger.of(context);
-    final result = await OpenFilex.open(widget.storage.resolve(document.relPath).path);
-    if (result.type != ResultType.done) {
-      messenger.showSnackBar(SnackBar(content: Text(message)));
-    }
-  }
-
-  void _openMedia(List<Attachment> media, int index) {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => MediaViewerScreen(items: media, initialIndex: index, storage: widget.storage),
-      ),
-    );
+  Future<void> _deleteSelected() async {
+    final s = S.of(context);
+    final ids = _selectedIds.toList();
+    if (!await confirmDelete(context, title: s.deleteRecordTitle)) return;
+    await widget.repository.deleteMeasurements(ids);
+    if (!mounted) return;
+    _clearSelection();
+    await _load();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s.deletedCount(ids.length))));
   }
 
   @override
   Widget build(BuildContext context) {
     final s = S.of(context);
+    final scheme = Theme.of(context).colorScheme;
     final athlete = _athlete;
     if (_loading || athlete == null) {
       return Scaffold(
@@ -106,107 +115,80 @@ class _AthleteDetailScreenState extends State<AthleteDetailScreen> {
       );
     }
 
-    final media = _attachments.where((attachment) => attachment.isMedia).toList();
-    final documents = _attachments.where((attachment) => !attachment.isMedia).toList();
-
-    return DefaultTabController(
-      length: 3,
+    return PopScope(
+      canPop: !_selecting,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop) _clearSelection();
+      },
       child: Scaffold(
         appBar: AppBar(
-          leading: const BackButton(),
-          title: Text(athlete.fullName, overflow: TextOverflow.ellipsis),
+          leading: _selecting
+              ? IconButton(tooltip: s.clearSelection, icon: const Icon(Icons.close), onPressed: _clearSelection)
+              : const BackButton(),
+          title: Text(
+            _selecting ? s.selectedCount(_selectedIds.length) : athlete.fullName,
+            overflow: TextOverflow.ellipsis,
+          ),
           actions: [
-            IconButton(
-              key: const Key('edit'),
-              tooltip: s.edit,
-              icon: const Icon(Icons.edit_outlined),
-              onPressed: () => _edit(athlete),
-            ),
+            if (_selecting)
+              IconButton(
+                key: const Key('trash'),
+                tooltip: s.delete,
+                icon: const Icon(Icons.delete_outline),
+                onPressed: _deleteSelected,
+                style: IconButton.styleFrom(foregroundColor: scheme.error, backgroundColor: scheme.errorContainer),
+              )
+            else
+              IconButton(
+                key: const Key('edit'),
+                tooltip: s.edit,
+                icon: const Icon(Icons.edit_outlined),
+                onPressed: () => _edit(athlete),
+              ),
             const SizedBox(width: 4),
           ],
         ),
-        body: NestedScrollView(
-          headerSliverBuilder: (context, innerBoxIsScrolled) => [
-            SliverToBoxAdapter(child: _ProfileCard(athlete: athlete)),
-            SliverToBoxAdapter(
-              child: TabBar(
-                isScrollable: true,
-                tabAlignment: TabAlignment.center,
-                tabs: [
-                  Tab(
-                    icon: const Icon(Icons.straighten),
-                    text: '${s.records} (${s.digits(_measurements.length)})',
+        body: ListView(
+          padding: const EdgeInsets.only(bottom: 24),
+          children: [
+            _ProfileCard(athlete: athlete),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '${s.records} (${s.digits(_measurements.length)})',
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+                    ),
                   ),
-                  Tab(
-                    icon: const Icon(Icons.photo_library_outlined),
-                    text: '${s.mediaSection} (${s.digits(media.length)})',
-                  ),
-                  Tab(
-                    icon: const Icon(Icons.folder_outlined),
-                    text: '${s.documentsSection} (${s.digits(documents.length)})',
+                  FilledButton.tonalIcon(
+                    key: const Key('add_record'),
+                    onPressed: _selecting ? null : _openMeasurement,
+                    icon: const Icon(Icons.add),
+                    label: Text(s.addRecord),
                   ),
                 ],
               ),
             ),
-          ],
-          body: TabBarView(
-            children: [
-              ListView.separated(
-                padding: const EdgeInsets.all(12),
-                itemCount: _measurements.length + 1,
-                separatorBuilder: (context, index) => const SizedBox(height: 8),
-                itemBuilder: (context, index) {
-                  if (index > 0) {
-                    final measurement = _measurements[index - 1];
-                    return _MeasurementCard(measurement: measurement, onTap: () => _openMeasurement(measurement));
-                  }
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      FilledButton.tonalIcon(
-                        key: const Key('add_record'),
-                        onPressed: _openMeasurement,
-                        icon: const Icon(Icons.add),
-                        label: Text(s.addRecord),
-                      ),
-                      if (_measurements.isEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 32),
-                          child: EmptyState(icon: Icons.straighten, title: s.noRecords),
-                        ),
-                    ],
-                  );
-                },
+            if (_measurements.isEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 32),
+                child: EmptyState(icon: Icons.straighten, title: s.noRecords),
               ),
-              media.isEmpty
-                  ? EmptyState(icon: Icons.photo_library_outlined, title: s.noMedia)
-                  : GridView.builder(
-                      padding: const EdgeInsets.all(12),
-                      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 3,
-                        mainAxisSpacing: 6,
-                        crossAxisSpacing: 6,
-                      ),
-                      itemCount: media.length,
-                      itemBuilder: (context, index) => MediaThumbnail(
-                        attachment: media[index],
-                        storage: widget.storage,
-                        onTap: () => _openMedia(media, index),
-                      ),
-                    ),
-              documents.isEmpty
-                  ? EmptyState(icon: Icons.folder_open_outlined, title: s.noDocuments)
-                  : ListView.separated(
-                      padding: const EdgeInsets.all(12),
-                      itemCount: documents.length,
-                      separatorBuilder: (context, index) => const SizedBox(height: 8),
-                      itemBuilder: (context, index) => DocumentTile(
-                        attachment: documents[index],
-                        onTap: () => _openDocument(documents[index]),
-                      ),
-                    ),
-            ],
-          ),
+            for (final measurement in _measurements)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: _MeasurementCard(
+                  measurement: measurement,
+                  attachments: _attachmentsOf(measurement),
+                  storage: widget.storage,
+                  selected: _selectedIds.contains(measurement.id),
+                  onLongPress: () => _toggleSelection(measurement),
+                  onTap: () => _selecting ? _toggleSelection(measurement) : _openMeasurement(measurement),
+                ),
+              ),
+          ],
         ),
       ),
     );
@@ -271,10 +253,23 @@ class _ProfileCard extends StatelessWidget {
 }
 
 class _MeasurementCard extends StatelessWidget {
-  const _MeasurementCard({required this.measurement, required this.onTap});
+  const _MeasurementCard({
+    required this.measurement,
+    required this.attachments,
+    required this.storage,
+    required this.selected,
+    required this.onTap,
+    required this.onLongPress,
+  });
+
+  static const _previewCount = 4;
 
   final Measurement measurement;
+  final List<Attachment> attachments;
+  final FileStorage storage;
+  final bool selected;
   final VoidCallback onTap;
+  final VoidCallback onLongPress;
 
   @override
   Widget build(BuildContext context) {
@@ -283,57 +278,110 @@ class _MeasurementCard extends StatelessWidget {
     final scheme = theme.colorScheme;
     final bmi = measurement.bmi;
     final notes = measurement.notes;
+    final media = attachments.where((attachment) => attachment.isMedia).toList();
+    final documentCount = attachments.length - media.length;
 
-    return Material(
-      color: scheme.surfaceContainerLow,
-      shape: RoundedRectangleBorder(
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 180),
+      decoration: BoxDecoration(
+        color: selected ? scheme.primaryContainer : scheme.surfaceContainerLow,
         borderRadius: BorderRadius.circular(18),
-        side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.6)),
+        border: Border.all(
+          color: selected ? scheme.primary : scheme.outlineVariant.withValues(alpha: 0.6),
+          width: selected ? 1.5 : 1,
+        ),
       ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(18),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Icon(Icons.event_outlined, size: 18, color: scheme.primary),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      s.date(measurement.recordedAt),
-                      style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                  Icon(Icons.edit_outlined, size: 18, color: scheme.onSurfaceVariant),
-                ],
-              ),
-              if (measurement.values.isNotEmpty) ...[
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: onTap,
+          onLongPress: onLongPress,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
                   children: [
-                    for (final field in MeasureField.values)
-                      if (measurement[field] case final value?)
-                        _Stat(label: s.measureLabel(field), value: s.digits(formatNumber(value))),
+                    Icon(selected ? Icons.check_circle : Icons.event_outlined, size: 18, color: scheme.primary),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        s.date(measurement.recordedAt),
+                        style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                    if (media.isNotEmpty) _CountChip(icon: Icons.photo_library_outlined, count: media.length),
+                    if (documentCount > 0) ...[
+                      const SizedBox(width: 6),
+                      _CountChip(icon: Icons.description_outlined, count: documentCount),
+                    ],
                   ],
                 ),
+                if (measurement.values.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final field in MeasureField.values)
+                        if (measurement[field] case final value?)
+                          _Stat(label: s.measureLabel(field), value: s.digits(formatNumber(value))),
+                    ],
+                  ),
+                ],
+                if (bmi != null) ...[
+                  const SizedBox(height: 10),
+                  _BmiBanner(bmi: bmi),
+                ],
+                if (media.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      for (final attachment in media.take(_previewCount))
+                        Padding(
+                          padding: const EdgeInsetsDirectional.only(end: 6),
+                          child: SizedBox.square(
+                            dimension: 56,
+                            child: MediaThumbnail(attachment: attachment, storage: storage),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+                if (notes != null) ...[
+                  const SizedBox(height: 10),
+                  Text(notes, style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant)),
+                ],
               ],
-              if (bmi != null) ...[
-                const SizedBox(height: 10),
-                _BmiBanner(bmi: bmi),
-              ],
-              if (notes != null) ...[
-                const SizedBox(height: 10),
-                Text(notes, style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant)),
-              ],
-            ],
+            ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _CountChip extends StatelessWidget {
+  const _CountChip({required this.icon, required this.count});
+
+  final IconData icon;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(color: scheme.surface, borderRadius: BorderRadius.circular(20)),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: scheme.onSurfaceVariant),
+          const SizedBox(width: 4),
+          Text(S.of(context).digits(count), style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
+        ],
       ),
     );
   }

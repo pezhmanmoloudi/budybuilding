@@ -134,6 +134,7 @@ class Attachment {
   const Attachment({
     this.id,
     this.athleteId,
+    this.measurementId,
     required this.category,
     this.isVideo = false,
     required this.relPath,
@@ -146,6 +147,7 @@ class Attachment {
   factory Attachment.fromMap(Map<String, Object?> map) => Attachment(
         id: map['id'] as int?,
         athleteId: map['athlete_id'] as int?,
+        measurementId: map['measurement_id'] as int?,
         category: AttachmentCategory.values.byName(map['category'] as String),
         isVideo: map['media_type'] == 'video',
         relPath: map['rel_path'] as String,
@@ -157,6 +159,7 @@ class Attachment {
 
   final int? id;
   final int? athleteId;
+  final int? measurementId;
   final AttachmentCategory category;
   final bool isVideo;
   final String relPath;
@@ -172,8 +175,9 @@ class Attachment {
     return ext.isEmpty ? '' : ext.substring(1).toLowerCase();
   }
 
-  Map<String, Object?> toMap({required int athleteId}) => {
+  Map<String, Object?> toMap({required int athleteId, required int measurementId}) => {
         'athlete_id': athleteId,
+        'measurement_id': measurementId,
         'category': category.name,
         'media_type': isMedia ? (isVideo ? 'video' : 'image') : null,
         'rel_path': relPath,

@@ -72,9 +72,10 @@ void main() {
       sizeBytes: 10,
       createdAt: DateTime.fromMillisecondsSinceEpoch(0),
     );
-    final restored = Attachment.fromMap({...video.toMap(athleteId: 3), 'id': 1});
+    final restored = Attachment.fromMap({...video.toMap(athleteId: 3, measurementId: 9), 'id': 1});
     expect(restored.isVideo, isTrue);
     expect(restored.athleteId, 3);
+    expect(restored.measurementId, 9);
     expect(restored.extension, 'mp4');
   });
 }

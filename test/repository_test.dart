@@ -8,6 +8,75 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+Future<void> _createV1Tables(Database db) async {
+  await db.execute('''
+    CREATE TABLE athletes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      full_name TEXT NOT NULL,
+      phone TEXT,
+      age INTEGER,
+      height_cm REAL,
+      weight_kg REAL,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    )
+  ''');
+  await db.execute('''
+    CREATE TABLE attachments (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      athlete_id INTEGER NOT NULL,
+      category TEXT NOT NULL,
+      media_type TEXT,
+      rel_path TEXT NOT NULL,
+      original_name TEXT NOT NULL,
+      size_bytes INTEGER NOT NULL DEFAULT 0,
+      mime TEXT,
+      created_at INTEGER NOT NULL,
+      FOREIGN KEY (athlete_id) REFERENCES athletes (id) ON DELETE CASCADE
+    )
+  ''');
+  await db.execute('CREATE INDEX idx_attachments_athlete ON attachments (athlete_id)');
+}
+
+Future<void> _createV2Tables(Database db) async {
+  await _createV1Tables(db);
+  await db.execute("ALTER TABLE athletes ADD COLUMN first_name TEXT NOT NULL DEFAULT ''");
+  await db.execute("ALTER TABLE athletes ADD COLUMN last_name TEXT NOT NULL DEFAULT ''");
+  await db.execute('''
+    CREATE TABLE measurements (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      athlete_id INTEGER NOT NULL,
+      recorded_at INTEGER NOT NULL,
+      weight_kg REAL,
+      height_cm REAL,
+      chest_cm REAL,
+      shoulders_cm REAL,
+      waist_cm REAL,
+      hips_cm REAL,
+      arm_cm REAL,
+      forearm_cm REAL,
+      thigh_cm REAL,
+      calf_cm REAL,
+      body_fat_pct REAL,
+      notes TEXT,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL,
+      FOREIGN KEY (athlete_id) REFERENCES athletes (id) ON DELETE CASCADE
+    )
+  ''');
+  await db.execute('CREATE INDEX idx_measurements_athlete ON measurements (athlete_id, recorded_at)');
+}
+
+Future<Database> _openLegacy(String path, int version, Future<void> Function(Database) create) =>
+    databaseFactoryFfi.openDatabase(
+      path,
+      options: OpenDatabaseOptions(
+        version: version,
+        onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
+        onCreate: (db, _) => create(db),
+      ),
+    );
+
 void main() {
   late Directory tempDir;
   late String dbPath;
@@ -52,18 +121,20 @@ void main() {
     return storage.importFile(source.path, category: category, originalName: name);
   }
 
-  test('saves an athlete with copied attachments and reads them back', () async {
+  test('saves a check-in with copied attachments and reads them back', () async {
     final photo = await importSample('photo.jpg', AttachmentCategory.media);
     final video = await importSample('clip.mp4', AttachmentCategory.media);
     final pdf = await importSample('plan.pdf', AttachmentCategory.document);
+    final athleteId = await repository.saveAthlete(newAthlete('Ali'));
 
-    final id = await repository.saveAthlete(newAthlete('Ali'), added: [photo, video, pdf]);
+    final recordId = await repository.saveMeasurement(
+      newMeasurement(athleteId, DateTime(2026, 12, 1), weight: 80),
+      added: [photo, video, pdf],
+    );
 
-    final saved = await repository.getAthlete(id);
-    expect(saved!.fullName, 'Ali');
-
-    final attachments = await repository.attachmentsOf(id);
+    final attachments = await repository.attachmentsOf(athleteId);
     expect(attachments.map((a) => a.originalName), ['photo.jpg', 'clip.mp4', 'plan.pdf']);
+    expect(attachments.map((a) => a.measurementId), [recordId, recordId, recordId]);
     expect(attachments[0].isVideo, isFalse);
     expect(attachments[1].isVideo, isTrue);
     expect(attachments[2].category, AttachmentCategory.document);
@@ -74,37 +145,56 @@ void main() {
     }
   });
 
-  test('updating removes dropped attachments and their files', () async {
+  test('editing a check-in removes dropped attachments and their files', () async {
     final photo = await importSample('photo.jpg', AttachmentCategory.media);
-    final id = await repository.saveAthlete(newAthlete('Ali'), added: [photo]);
-    final stored = (await repository.attachmentsOf(id)).single;
+    final pdf = await importSample('plan.pdf', AttachmentCategory.document);
+    final athleteId = await repository.saveAthlete(newAthlete('Ali'));
+    final recordId = await repository.saveMeasurement(
+      newMeasurement(athleteId, DateTime(2026, 12, 1)),
+      added: [photo, pdf],
+    );
+    final stored = await repository.attachmentsOf(athleteId);
+    final record = (await repository.measurementsOf(athleteId)).single;
 
+    await repository.saveMeasurement(record, removed: [stored.first]);
+
+    final remaining = await repository.attachmentsOf(athleteId);
+    expect(remaining.map((a) => (a.originalName, a.measurementId)), [('plan.pdf', recordId)]);
+    expect(storage.resolve(stored.first.relPath).existsSync(), isFalse);
+    expect(storage.resolve(stored.last.relPath).existsSync(), isTrue);
+  });
+
+  test('editing an athlete keeps identity fields only', () async {
+    final id = await repository.saveAthlete(newAthlete('Ali'));
     final current = (await repository.getAthlete(id))!;
-    final edited = Athlete(
+
+    await repository.saveAthlete(Athlete(
       id: current.id,
       firstName: 'Ali',
       lastName: 'Reza',
+      phone: '0912',
       createdAt: current.createdAt,
       updatedAt: DateTime.now(),
-    );
-    await repository.saveAthlete(edited, removed: [stored]);
+    ));
 
-    expect((await repository.getAthlete(id))!.fullName, 'Ali Reza');
-    expect(await repository.attachmentsOf(id), isEmpty);
-    expect(storage.resolve(stored.relPath).existsSync(), isFalse);
+    final saved = (await repository.getAthlete(id))!;
+    expect((saved.fullName, saved.phone), ('Ali Reza', '0912'));
   });
 
-  test('deleting athletes removes their rows, attachments and files', () async {
+  test('deleting athletes removes their rows, check-ins, attachments and files', () async {
     final photo = await importSample('photo.jpg', AttachmentCategory.media);
     final pdf = await importSample('plan.pdf', AttachmentCategory.document);
     final keep = await repository.saveAthlete(newAthlete('Keep'));
-    final first = await repository.saveAthlete(newAthlete('First'), added: [photo]);
-    final second = await repository.saveAthlete(newAthlete('Second'), added: [pdf]);
+    final first = await repository.saveAthlete(newAthlete('First'));
+    final second = await repository.saveAthlete(newAthlete('Second'));
+    await repository.saveMeasurement(newMeasurement(keep, DateTime(2026, 12, 1), weight: 70));
+    await repository.saveMeasurement(newMeasurement(first, DateTime(2026, 12, 1)), added: [photo]);
+    await repository.saveMeasurement(newMeasurement(second, DateTime(2026, 12, 1)), added: [pdf]);
 
     await repository.deleteAthletes([first, second]);
 
-    final remaining = await repository.listAthletes();
-    expect(remaining.map((a) => a.id), [keep]);
+    expect((await repository.listAthletes()).map((a) => a.id), [keep]);
+    expect((await db.query('measurements')).map((row) => row['athlete_id']), [keep]);
     expect(await db.query('attachments'), isEmpty);
     expect(storage.resolve(photo.relPath).existsSync(), isFalse);
     expect(storage.resolve(pdf.relPath).existsSync(), isFalse);
@@ -137,26 +227,33 @@ void main() {
     expect(records.first.notes, 'New cycle');
     expect((await repository.listAthletes()).single.latestWeightKg, 79);
 
-    await repository.deleteMeasurement(second);
+    await repository.deleteMeasurements([second]);
     expect((await repository.measurementsOf(id)).map((m) => m.id), [first, older]);
     expect((await repository.getAthlete(id))!.latestWeightKg, 80);
   });
 
-  test('deleting an athlete removes their check-ins', () async {
-    final keep = await repository.saveAthlete(newAthlete('Keep'));
-    final gone = await repository.saveAthlete(newAthlete('Gone'));
-    await repository.saveMeasurement(newMeasurement(keep, DateTime(2026, 12, 1), weight: 70));
-    await repository.saveMeasurement(newMeasurement(gone, DateTime(2026, 12, 1), weight: 90));
+  test('deleting check-ins removes their attachments and files but not other records', () async {
+    final photo = await importSample('photo.jpg', AttachmentCategory.media);
+    final pdf = await importSample('plan.pdf', AttachmentCategory.document);
+    final kept = await importSample('kept.jpg', AttachmentCategory.media);
+    final id = await repository.saveAthlete(newAthlete('Ali'));
+    final gone = await repository.saveMeasurement(newMeasurement(id, DateTime(2026, 12, 1)), added: [photo, pdf]);
+    final keep = await repository.saveMeasurement(newMeasurement(id, DateTime(2026, 11, 1)), added: [kept]);
 
-    await repository.deleteAthletes([gone]);
+    await repository.deleteMeasurements([gone]);
 
-    final rows = await db.query('measurements');
-    expect(rows.map((row) => row['athlete_id']), [keep]);
+    expect((await repository.measurementsOf(id)).map((m) => m.id), [keep]);
+    final remaining = await repository.attachmentsOf(id);
+    expect(remaining.map((a) => (a.originalName, a.measurementId)), [('kept.jpg', keep)]);
+    expect(storage.resolve(photo.relPath).existsSync(), isFalse);
+    expect(storage.resolve(pdf.relPath).existsSync(), isFalse);
+    expect(storage.resolve(kept.relPath).existsSync(), isTrue);
   });
 
   test('data persists after the database is closed and reopened', () async {
     final photo = await importSample('photo.jpg', AttachmentCategory.media);
-    final id = await repository.saveAthlete(newAthlete('Ali'), added: [photo]);
+    final id = await repository.saveAthlete(newAthlete('Ali'));
+    await repository.saveMeasurement(newMeasurement(id, DateTime(2026, 12, 1)), added: [photo]);
     await db.close();
 
     db = await AppDatabase.open(factory: databaseFactoryFfi, path: dbPath);
@@ -167,47 +264,12 @@ void main() {
     expect(FileStorage(tempDir).resolve(attachment.relPath).existsSync(), isTrue);
   });
 
-  group('v1 to v2 migration', () {
+  group('v1 to v3 migration', () {
     late String legacyPath;
 
     setUp(() async {
       legacyPath = p.join(tempDir.path, 'legacy.db');
-      final legacy = await databaseFactoryFfi.openDatabase(
-        legacyPath,
-        options: OpenDatabaseOptions(
-          version: 1,
-          onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
-          onCreate: (db, version) async {
-            await db.execute('''
-              CREATE TABLE athletes (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                full_name TEXT NOT NULL,
-                phone TEXT,
-                age INTEGER,
-                height_cm REAL,
-                weight_kg REAL,
-                created_at INTEGER NOT NULL,
-                updated_at INTEGER NOT NULL
-              )
-            ''');
-            await db.execute('''
-              CREATE TABLE attachments (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                athlete_id INTEGER NOT NULL,
-                category TEXT NOT NULL,
-                media_type TEXT,
-                rel_path TEXT NOT NULL,
-                original_name TEXT NOT NULL,
-                size_bytes INTEGER NOT NULL DEFAULT 0,
-                mime TEXT,
-                created_at INTEGER NOT NULL,
-                FOREIGN KEY (athlete_id) REFERENCES athletes (id) ON DELETE CASCADE
-              )
-            ''');
-            await db.execute('CREATE INDEX idx_attachments_athlete ON attachments (athlete_id)');
-          },
-        ),
-      );
+      final legacy = await _openLegacy(legacyPath, 1, _createV1Tables);
       await legacy.insert('athletes', {
         'id': 1,
         'full_name': '  Ali Reza   Ahmadi ',
@@ -219,35 +281,45 @@ void main() {
         'updated_at': 2000,
       });
       await legacy.insert('athletes', {'id': 2, 'full_name': 'Sara', 'created_at': 3000, 'updated_at': 3000});
-      await legacy.insert('attachments', {
-        'athlete_id': 1,
-        'category': 'document',
-        'rel_path': 'attachments/plan.pdf',
-        'original_name': 'plan.pdf',
-        'created_at': 1000,
-      });
+      await legacy.insert('athletes', {'id': 3, 'full_name': 'Reza', 'created_at': 4000, 'updated_at': 4000});
+      for (final (athleteId, name) in [(1, 'plan.pdf'), (2, 'front.jpg')]) {
+        await legacy.insert('attachments', {
+          'athlete_id': athleteId,
+          'category': name.endsWith('.pdf') ? 'document' : 'media',
+          'rel_path': 'attachments/$name',
+          'original_name': name,
+          'created_at': 1000,
+        });
+      }
       await legacy.close();
     });
 
-    test('splits names, moves height and weight into a first check-in and keeps attachments', () async {
+    test('splits names, moves stats into a first check-in and links attachments to it', () async {
       final upgraded = await AppDatabase.open(factory: databaseFactoryFfi, path: legacyPath);
       addTearDown(upgraded.close);
       final repo = AthleteRepository(upgraded, storage);
 
-      expect(await upgraded.getVersion(), 2);
+      expect(await upgraded.getVersion(), 3);
       final ali = (await repo.getAthlete(1))!;
       expect((ali.firstName, ali.lastName, ali.phone), ('Ali', 'Reza   Ahmadi', '0912'));
       expect(ali.latestWeightKg, 80);
       final sara = (await repo.getAthlete(2))!;
       expect((sara.firstName, sara.lastName), ('Sara', ''));
 
-      final record = (await repo.measurementsOf(1)).single;
-      expect(record[MeasureField.weight], 80);
-      expect(record[MeasureField.height], 180);
-      expect(record.recordedAt, DateTime.fromMillisecondsSinceEpoch(1000));
-      expect(await repo.measurementsOf(2), isEmpty);
+      final aliRecord = (await repo.measurementsOf(1)).single;
+      expect(aliRecord[MeasureField.weight], 80);
+      expect(aliRecord[MeasureField.height], 180);
+      expect(aliRecord.recordedAt, DateTime.fromMillisecondsSinceEpoch(1000));
+      final aliFile = (await repo.attachmentsOf(1)).single;
+      expect((aliFile.originalName, aliFile.measurementId), ('plan.pdf', aliRecord.id));
 
-      expect((await repo.attachmentsOf(1)).single.originalName, 'plan.pdf');
+      final saraRecord = (await repo.measurementsOf(2)).single;
+      expect(saraRecord.values, isEmpty);
+      expect(saraRecord.recordedAt, DateTime.fromMillisecondsSinceEpoch(3000));
+      final saraFile = (await repo.attachmentsOf(2)).single;
+      expect((saraFile.originalName, saraFile.measurementId), ('front.jpg', saraRecord.id));
+
+      expect(await repo.measurementsOf(3), isEmpty);
       expect((await upgraded.query('athletes', columns: ['age'], where: 'id = 1')).single['age'], 25);
     });
 
@@ -269,6 +341,47 @@ void main() {
       expect((await repo.getAthlete(2))!.fullName, 'Sara Ahmadi');
       expect((await repo.getAthlete(2))!.latestWeightKg, 62);
     });
+  });
+
+  test('v2 to v3 links athlete attachments to the oldest check-in and keeps the files', () async {
+    final legacyPath = p.join(tempDir.path, 'v2.db');
+    final legacy = await _openLegacy(legacyPath, 2, _createV2Tables);
+    await legacy.insert('athletes', {
+      'id': 1,
+      'full_name': 'Ali Rezaei',
+      'first_name': 'Ali',
+      'last_name': 'Rezaei',
+      'created_at': 1000,
+      'updated_at': 1000,
+    });
+    final newer = await legacy.insert('measurements',
+        {'athlete_id': 1, 'recorded_at': 9000, 'weight_kg': 78, 'created_at': 9000, 'updated_at': 9000});
+    final oldest = await legacy.insert('measurements',
+        {'athlete_id': 1, 'recorded_at': 5000, 'weight_kg': 80, 'created_at': 5000, 'updated_at': 5000});
+    final photo = await importSample('front.jpg', AttachmentCategory.media);
+    await legacy.insert('attachments', {
+      'athlete_id': 1,
+      'category': 'media',
+      'media_type': 'image',
+      'rel_path': photo.relPath,
+      'original_name': photo.originalName,
+      'created_at': 1000,
+    });
+    await legacy.close();
+
+    final upgraded = await AppDatabase.open(factory: databaseFactoryFfi, path: legacyPath);
+    addTearDown(upgraded.close);
+    final repo = AthleteRepository(upgraded, storage);
+
+    expect(await upgraded.getVersion(), 3);
+    expect((await repo.measurementsOf(1)).map((m) => m.id), [newer, oldest]);
+    final attachment = (await repo.attachmentsOf(1)).single;
+    expect(attachment.measurementId, oldest);
+    expect(storage.resolve(attachment.relPath).existsSync(), isTrue);
+
+    await repo.deleteMeasurements([oldest]);
+    expect(await repo.attachmentsOf(1), isEmpty);
+    expect(storage.resolve(photo.relPath).existsSync(), isFalse);
   });
 
   test('splitFullName splits on the first whitespace', () {

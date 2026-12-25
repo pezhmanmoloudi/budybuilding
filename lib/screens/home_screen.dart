@@ -8,6 +8,7 @@ import '../services/settings_controller.dart';
 import '../utils/athlete_search.dart';
 import '../utils/text_utils.dart';
 import '../widgets/app_logo.dart';
+import '../widgets/confirm_delete_dialog.dart';
 import '../widgets/empty_state.dart';
 import 'athlete_detail_screen.dart';
 import 'athlete_form_screen.dart';
@@ -83,7 +84,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _addAthlete() async {
     final savedId = await Navigator.of(context).push<int>(
       MaterialPageRoute(
-        builder: (_) => AthleteFormScreen(repository: widget.repository, storage: widget.storage),
+        builder: (_) => AthleteFormScreen(repository: widget.repository),
       ),
     );
     await _load();
@@ -93,27 +94,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _confirmDelete() async {
     final s = S.of(context);
     final ids = _selectedIds.toList();
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) {
-        final scheme = Theme.of(context).colorScheme;
-        return AlertDialog(
-          icon: Icon(Icons.delete_outline, color: scheme.error),
-          title: Text(s.deleteTitle),
-          content: Text(s.deleteConfirm),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(context, false), child: Text(s.cancel)),
-            FilledButton(
-              key: const Key('confirm_delete'),
-              style: FilledButton.styleFrom(backgroundColor: scheme.error, foregroundColor: scheme.onError),
-              onPressed: () => Navigator.pop(context, true),
-              child: Text(s.delete),
-            ),
-          ],
-        );
-      },
-    );
-    if (confirmed != true) return;
+    if (!await confirmDelete(context, title: s.deleteTitle)) return;
     await widget.repository.deleteAthletes(ids);
     if (!mounted) return;
     _clearSelection();

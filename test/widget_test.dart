@@ -5,6 +5,7 @@ import 'package:budybuling/data/athlete_repository.dart';
 import 'package:budybuling/data/models.dart';
 import 'package:budybuling/l10n/strings.dart';
 import 'package:budybuling/screens/home_screen.dart';
+import 'package:budybuling/screens/measurement_form_screen.dart';
 import 'package:budybuling/services/file_storage.dart';
 import 'package:budybuling/services/settings_controller.dart';
 import 'package:flutter/material.dart';
@@ -20,6 +21,7 @@ class FakeAthleteRepository implements AthleteRepository {
   final List<Measurement> _measurements;
   final List<int> deletedIds = [];
   final List<Measurement> savedMeasurements = [];
+  final List<int> deletedMeasurementIds = [];
 
   @override
   Future<List<Athlete>> listAthletes() async => List.of(_athletes);
@@ -40,19 +42,24 @@ class FakeAthleteRepository implements AthleteRepository {
       _measurements.where((measurement) => measurement.athleteId == athleteId).toList();
 
   @override
-  Future<int> saveMeasurement(Measurement measurement) async {
+  Future<int> saveMeasurement(
+    Measurement measurement, {
+    List<Attachment> added = const [],
+    List<Attachment> removed = const [],
+  }) async {
     savedMeasurements.add(measurement);
     _measurements.insert(0, measurement);
     return measurement.id ?? 999;
   }
 
   @override
-  Future<void> deleteMeasurement(int id) async => _measurements.removeWhere((measurement) => measurement.id == id);
+  Future<void> deleteMeasurements(Iterable<int> ids) async {
+    deletedMeasurementIds.addAll(ids);
+    _measurements.removeWhere((measurement) => ids.contains(measurement.id));
+  }
 
   @override
-  Future<int> saveAthlete(Athlete athlete,
-          {List<Attachment> added = const [], List<Attachment> removed = const []}) async =>
-      athlete.id ?? 999;
+  Future<int> saveAthlete(Athlete athlete) async => athlete.id ?? 999;
 
   @override
   Future<void> deleteAthletes(Iterable<int> ids) async {
@@ -69,6 +76,20 @@ Athlete _athlete(int id, String first, String last, {String? phone, double? weig
       latestWeightKg: weight,
       createdAt: DateTime(2026, 1, id),
       updatedAt: DateTime(2026, 1, id),
+    );
+
+FakeAthleteRepository _aliWithCheckIn() => FakeAthleteRepository(
+      [_athlete(1, 'Ali', 'Rezaei', phone: '0912', weight: 80)],
+      [
+        Measurement(
+          id: 5,
+          athleteId: 1,
+          recordedAt: DateTime(2026, 11, 1),
+          values: const {MeasureField.weight: 80, MeasureField.chest: 104},
+          createdAt: DateTime(2026, 11, 1),
+          updatedAt: DateTime(2026, 11, 1),
+        ),
+      ],
     );
 
 Future<SettingsController> _settings([Map<String, Object> values = const {}]) async {
@@ -209,19 +230,7 @@ void main() {
 
   testWidgets('profile shows identity only and check-ins can be added with today as the default date', (tester) async {
     final settings = await _settings({SettingsController.localeKey: 'en'});
-    final repository = FakeAthleteRepository(
-      [_athlete(1, 'Ali', 'Rezaei', phone: '0912', weight: 80)],
-      [
-        Measurement(
-          id: 5,
-          athleteId: 1,
-          recordedAt: DateTime(2026, 11, 1),
-          values: const {MeasureField.weight: 80, MeasureField.chest: 104},
-          createdAt: DateTime(2026, 11, 1),
-          updatedAt: DateTime(2026, 11, 1),
-        ),
-      ],
-    );
+    final repository = _aliWithCheckIn();
     await _pumpApp(tester, settings: settings, repository: repository);
     await tester.pumpAndSettle();
 
@@ -229,6 +238,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('0912'), findsOneWidget);
+    expect(find.byType(TabBar), findsNothing);
+    expect(find.text('Photos & Videos'), findsNothing);
     expect(find.text('Check-ins (1)'), findsOneWidget);
     expect(find.text('2026/11/01'), findsOneWidget);
     expect(find.text('Chest (cm)'), findsOneWidget);
@@ -253,5 +264,47 @@ void main() {
     expect(saved.recordedAt, today);
     expect(saved.values, {MeasureField.weight: 81.5, MeasureField.arm: 39});
     expect(find.text('Check-ins (2)'), findsOneWidget);
+  });
+
+  testWidgets('long-pressing a check-in selects it and the trash deletes it after confirmation', (tester) async {
+    final settings = await _settings({SettingsController.localeKey: 'en'});
+    final repository = _aliWithCheckIn();
+    await _pumpApp(tester, settings: settings, repository: repository);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ali Rezaei'));
+    await tester.pumpAndSettle();
+
+    await tester.longPress(find.text('2026/11/01'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 selected'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('trash')));
+    await tester.pumpAndSettle();
+    expect(find.text('Are you sure you want to delete the selected item(s)?'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('confirm_delete')));
+    await tester.pumpAndSettle();
+
+    expect(repository.deletedMeasurementIds, [5]);
+    expect(find.text('No check-ins yet'), findsOneWidget);
+    expect(find.text('1 selected'), findsNothing);
+  });
+
+  testWidgets('tapping a check-in opens it with its photos, videos and documents sections', (tester) async {
+    final settings = await _settings({SettingsController.localeKey: 'en'});
+    await _pumpApp(tester, settings: settings, repository: _aliWithCheckIn());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ali Rezaei'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('2026/11/01'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Edit check-in'), findsOneWidget);
+    expect(find.byKey(const Key('delete_record')), findsOneWidget);
+    final formList = find.descendant(of: find.byType(MeasurementFormScreen), matching: find.byType(Scrollable)).first;
+    await tester.scrollUntilVisible(find.text('Documents & Files'), 200, scrollable: formList);
+    expect(find.text('Photos & Videos'), findsOneWidget);
+    expect(find.text('Documents & Files'), findsOneWidget);
   });
 }

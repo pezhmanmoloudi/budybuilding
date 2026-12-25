@@ -54,7 +54,7 @@ class S {
   String get recordDate => _t('Date', 'تاریخ');
   String get measurements => _t('Measurements', 'اندازه‌ها');
   String get notes => _t('Notes', 'یادداشت');
-  String get deleteRecordTitle => _t('Delete check-in', 'حذف اندازه‌گیری');
+  String get deleteRecordTitle => _t('Delete check-ins', 'حذف اندازه‌گیری‌ها');
   String get requiredField => _t('This field is required', 'این فیلد الزامی است');
   String get invalidNumber => _t('Enter a valid number', 'یک عدد معتبر وارد کنید');
   String get bmi => _t('BMI', 'شاخص توده بدنی (BMI)');
@@ -69,8 +69,6 @@ class S {
   String get photoAdded => _t('Photo added', 'عکس اضافه شد');
   String get takeAnother => _t('Do you want to take another photo?', 'عکس دیگری می‌گیرید؟');
   String get takeAnotherAction => _t('Take another', 'عکس بعدی');
-  String get noMedia => _t('No photos or videos yet', 'هنوز عکس یا ویدیویی اضافه نشده');
-  String get noDocuments => _t('No documents yet', 'هنوز سندی اضافه نشده');
   String get cannotOpen => _t('No app found to open this file', 'برنامه‌ای برای باز کردن این فایل پیدا نشد');
   String get pickFailed => _t('Could not open the camera or picker', 'دوربین یا انتخابگر فایل باز نشد');
   String get importFailed => _t('Could not add the file', 'افزودن فایل ناموفق بود');

@@ -3,7 +3,7 @@ import 'package:sqflite/sqflite.dart';
 
 class AppDatabase {
   static const fileName = 'budybuling.db';
-  static const schemaVersion = 2;
+  static const schemaVersion = 3;
 
   static final _whitespace = RegExp(r'\s+');
 
@@ -24,10 +24,12 @@ class AppDatabase {
   static Future<void> _createSchema(Database db, int version) async {
     await _createV1(db);
     await _migrateToV2(db);
+    await _migrateToV3(db);
   }
 
   static Future<void> _upgradeSchema(Database db, int oldVersion, int newVersion) async {
     if (oldVersion < 2) await _migrateToV2(db);
+    if (oldVersion < 3) await _migrateToV3(db);
   }
 
   static Future<void> _createV1(Database db) async {
@@ -103,6 +105,42 @@ class AppDatabase {
       FROM athletes
       WHERE weight_kg IS NOT NULL OR height_cm IS NOT NULL
     ''');
+  }
+
+  static Future<void> _migrateToV3(Database db) async {
+    await db.execute(
+        'ALTER TABLE attachments ADD COLUMN measurement_id INTEGER REFERENCES measurements (id) ON DELETE CASCADE');
+    await db.execute('CREATE INDEX idx_attachments_measurement ON attachments (measurement_id)');
+    final owners = await db.rawQuery('''
+      SELECT DISTINCT a.id, a.created_at, a.updated_at
+      FROM athletes a JOIN attachments t ON t.athlete_id = a.id
+      WHERE t.measurement_id IS NULL
+    ''');
+    for (final owner in owners) {
+      final athleteId = owner['id'] as int;
+      final oldest = await db.query(
+        'measurements',
+        columns: ['id'],
+        where: 'athlete_id = ?',
+        whereArgs: [athleteId],
+        orderBy: 'recorded_at ASC, id ASC',
+        limit: 1,
+      );
+      final measurementId = oldest.isNotEmpty
+          ? oldest.first['id'] as int
+          : await db.insert('measurements', {
+              'athlete_id': athleteId,
+              'recorded_at': owner['created_at'],
+              'created_at': owner['created_at'],
+              'updated_at': owner['updated_at'],
+            });
+      await db.update(
+        'attachments',
+        {'measurement_id': measurementId},
+        where: 'athlete_id = ? AND measurement_id IS NULL',
+        whereArgs: [athleteId],
+      );
+    }
   }
 
   static (String, String) splitFullName(String fullName) {
