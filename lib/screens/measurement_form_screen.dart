@@ -205,23 +205,28 @@ class _MeasurementFormScreenState extends State<MeasurementFormScreen> {
     final text = value?.trim() ?? '';
     if (text.isEmpty) return null;
     final number = parseLocalizedNumber(text);
-    final valid = number != null && number >= field.min && number <= field.max;
+    final valid = number != null && number > 0 && number >= field.min && number <= field.max;
     return valid ? null : S.of(context).invalidNumber;
   }
 
   Future<void> _save() async {
     if (_saving || _importing || !_formKey.currentState!.validate()) return;
+    final notes = _notes.text.trim();
+    final values = {
+      for (final entry in _controllers.entries)
+        if (parseLocalizedNumber(entry.value.text) case final number?) entry.key: number,
+    };
+    if (values.isEmpty && notes.isEmpty && _all.isEmpty) {
+      _showMessage(S.of(context).noDataEntered);
+      return;
+    }
     setState(() => _saving = true);
     final now = DateTime.now();
-    final notes = _notes.text.trim();
     final measurement = Measurement(
       id: widget.measurement?.id,
       athleteId: widget.athleteId,
       recordedAt: _recordedAt,
-      values: {
-        for (final entry in _controllers.entries)
-          if (parseLocalizedNumber(entry.value.text) case final number?) entry.key: number,
-      },
+      values: values,
       notes: notes.isEmpty ? null : notes,
       createdAt: widget.measurement?.createdAt ?? now,
       updatedAt: now,

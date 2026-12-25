@@ -6,6 +6,7 @@ final _diacritics = RegExp('[ً-ٰٟ]');
 final _invisibleMarks = RegExp(r'[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]');
 final _whitespace = RegExp(r'\s+');
 final _asciiNumber = RegExp(r'\d+(\.\d+)?');
+final _plainNumber = RegExp(r'^\d+(\.\d+)?$');
 
 String normalizeDigits(String input) {
   final buffer = StringBuffer();
@@ -46,8 +47,8 @@ double? parseLocalizedNumber(String input) {
       .replaceAll(_persianDecimalSeparator, '.')
       .replaceAll(',', '.')
       .replaceAll('،', '.');
-  if (text.isEmpty) return null;
-  return double.tryParse(text);
+  if (!_plainNumber.hasMatch(text)) return null;
+  return double.parse(text);
 }
 
 String formatNumber(double value) =>

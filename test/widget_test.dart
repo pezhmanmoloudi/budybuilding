@@ -307,4 +307,58 @@ void main() {
     expect(find.text('Photos & Videos'), findsOneWidget);
     expect(find.text('Documents & Files'), findsOneWidget);
   });
+
+  Future<void> openNewCheckIn(WidgetTester tester, FakeAthleteRepository repository) async {
+    final settings = await _settings({SettingsController.localeKey: 'en'});
+    await _pumpApp(tester, settings: settings, repository: repository);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ali Rezaei'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('add_record')));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('saving an empty check-in is blocked with a short message', (tester) async {
+    final repository = _aliWithCheckIn();
+    await openNewCheckIn(tester, repository);
+
+    await tester.tap(find.byKey(const Key('save')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('No data entered'), findsOneWidget);
+    expect(find.byType(MeasurementFormScreen), findsOneWidget);
+    expect(repository.savedMeasurements, isEmpty);
+
+    await tester.tap(find.byTooltip('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.byType(MeasurementFormScreen), findsNothing);
+  });
+
+  testWidgets('invalid numbers show inline errors and block saving; only filled fields are checked', (tester) async {
+    final repository = _aliWithCheckIn();
+    await openNewCheckIn(tester, repository);
+
+    Future<void> enter(MeasureField field, String text) async {
+      final finder = find.byKey(Key('field_${field.name}'));
+      await tester.ensureVisible(finder);
+      await tester.enterText(finder, text);
+    }
+
+    await enter(MeasureField.weight, 'abc');
+    await enter(MeasureField.arm, '-5');
+    await enter(MeasureField.bodyFat, '101');
+    await tester.tap(find.byKey(const Key('save')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Enter a valid number'), findsNWidgets(3));
+    expect(repository.savedMeasurements, isEmpty);
+
+    await enter(MeasureField.weight, '۸۱٫۵');
+    await enter(MeasureField.arm, '');
+    await enter(MeasureField.bodyFat, '100');
+    await tester.tap(find.byKey(const Key('save')));
+    await tester.pumpAndSettle();
+
+    expect(repository.savedMeasurements.single.values, {MeasureField.weight: 81.5, MeasureField.bodyFat: 100});
+  });
 }

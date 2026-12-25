@@ -73,7 +73,7 @@ enum MeasureField {
   forearm('forearm_cm', 10, 100),
   thigh('thigh_cm', 20, 150),
   calf('calf_cm', 10, 100),
-  bodyFat('body_fat_pct', 1, 75);
+  bodyFat('body_fat_pct', 0, 100);
 
   const MeasureField(this.column, this.min, this.max);
 

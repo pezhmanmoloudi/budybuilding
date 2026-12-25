@@ -72,6 +72,7 @@ class S {
   String get cannotOpen => _t('No app found to open this file', 'برنامه‌ای برای باز کردن این فایل پیدا نشد');
   String get pickFailed => _t('Could not open the camera or picker', 'دوربین یا انتخابگر فایل باز نشد');
   String get importFailed => _t('Could not add the file', 'افزودن فایل ناموفق بود');
+  String get noDataEntered => _t('No data entered', 'هیچ داده‌ای وارد نشده است');
   String get saveFailed => _t('Could not save. Please try again.', 'ذخیره نشد. دوباره تلاش کنید.');
   String get notFound => _t('Athlete not found', 'ورزشکار پیدا نشد');
   String get addedOn => _t('Added', 'تاریخ ثبت');

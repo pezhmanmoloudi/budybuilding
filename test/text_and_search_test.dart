@@ -38,6 +38,12 @@ void main() {
       expect(parseLocalizedNumber('abc'), isNull);
     });
 
+    test('parseLocalizedNumber rejects signs, exponents, letters and stray separators', () {
+      for (final input in ['-5', '+5', '1e2', 'NaN', 'Infinity', '12kg', '1.2.3', '.5', '5.', '5 5']) {
+        expect(parseLocalizedNumber(input), isNull, reason: input);
+      }
+    });
+
     test('toPersianDigits localizes numbers', () {
       expect(toPersianDigits('24.7'), '۲۴٫۷');
       expect(toPersianDigits('0912'), '۰۹۱۲');
