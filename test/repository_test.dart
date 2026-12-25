@@ -4,6 +4,7 @@ import 'package:budybuling/data/athlete_repository.dart';
 import 'package:budybuling/data/database.dart';
 import 'package:budybuling/data/models.dart';
 import 'package:budybuling/services/file_storage.dart';
+import 'package:budybuling/utils/text_utils.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -67,6 +68,13 @@ Future<void> _createV2Tables(Database db) async {
   await db.execute('CREATE INDEX idx_measurements_athlete ON measurements (athlete_id, recorded_at)');
 }
 
+Future<void> _createV3Tables(Database db) async {
+  await _createV2Tables(db);
+  await db.execute(
+      'ALTER TABLE attachments ADD COLUMN measurement_id INTEGER REFERENCES measurements (id) ON DELETE CASCADE');
+  await db.execute('CREATE INDEX idx_attachments_measurement ON attachments (measurement_id)');
+}
+
 Future<Database> _openLegacy(String path, int version, Future<void> Function(Database) create) =>
     databaseFactoryFfi.openDatabase(
       path,
@@ -105,8 +113,16 @@ void main() {
         updatedAt: DateTime.now(),
       );
 
-  Measurement newMeasurement(int athleteId, DateTime recordedAt, {double? weight, double? height}) => Measurement(
+  Measurement newMeasurement(
+    int athleteId,
+    DateTime recordedAt, {
+    String title = 'Check-in',
+    double? weight,
+    double? height,
+  }) =>
+      Measurement(
         athleteId: athleteId,
+        title: title,
         recordedAt: recordedAt,
         values: {
           if (weight != null) MeasureField.weight: weight,
@@ -216,6 +232,7 @@ void main() {
     await repository.saveMeasurement(Measurement(
       id: edited.id,
       athleteId: id,
+      title: 'Cycle 2',
       recordedAt: edited.recordedAt,
       values: const {MeasureField.weight: 79, MeasureField.chest: 105},
       notes: 'New cycle',
@@ -225,6 +242,7 @@ void main() {
     records = await repository.measurementsOf(id);
     expect(records.first[MeasureField.chest], 105);
     expect(records.first.notes, 'New cycle');
+    expect(records.first.title, 'Cycle 2');
     expect((await repository.listAthletes()).single.latestWeightKg, 79);
 
     await repository.deleteMeasurements([second]);
@@ -264,7 +282,7 @@ void main() {
     expect(FileStorage(tempDir).resolve(attachment.relPath).existsSync(), isTrue);
   });
 
-  group('v1 to v3 migration', () {
+  group('v1 to v4 migration', () {
     late String legacyPath;
 
     setUp(() async {
@@ -299,7 +317,7 @@ void main() {
       addTearDown(upgraded.close);
       final repo = AthleteRepository(upgraded, storage);
 
-      expect(await upgraded.getVersion(), 3);
+      expect(await upgraded.getVersion(), 4);
       final ali = (await repo.getAthlete(1))!;
       expect((ali.firstName, ali.lastName, ali.phone), ('Ali', 'Reza   Ahmadi', '0912'));
       expect(ali.latestWeightKg, 80);
@@ -310,12 +328,14 @@ void main() {
       expect(aliRecord[MeasureField.weight], 80);
       expect(aliRecord[MeasureField.height], 180);
       expect(aliRecord.recordedAt, DateTime.fromMillisecondsSinceEpoch(1000));
+      expect(aliRecord.title, formatDate(DateTime.fromMillisecondsSinceEpoch(1000)));
       final aliFile = (await repo.attachmentsOf(1)).single;
       expect((aliFile.originalName, aliFile.measurementId), ('plan.pdf', aliRecord.id));
 
       final saraRecord = (await repo.measurementsOf(2)).single;
       expect(saraRecord.values, isEmpty);
       expect(saraRecord.recordedAt, DateTime.fromMillisecondsSinceEpoch(3000));
+      expect(saraRecord.title, formatDate(DateTime.fromMillisecondsSinceEpoch(3000)));
       final saraFile = (await repo.attachmentsOf(2)).single;
       expect((saraFile.originalName, saraFile.measurementId), ('front.jpg', saraRecord.id));
 
@@ -343,7 +363,7 @@ void main() {
     });
   });
 
-  test('v2 to v3 links athlete attachments to the oldest check-in and keeps the files', () async {
+  test('v2 to v4 links athlete attachments to the oldest check-in and keeps the files', () async {
     final legacyPath = p.join(tempDir.path, 'v2.db');
     final legacy = await _openLegacy(legacyPath, 2, _createV2Tables);
     await legacy.insert('athletes', {
@@ -373,7 +393,7 @@ void main() {
     addTearDown(upgraded.close);
     final repo = AthleteRepository(upgraded, storage);
 
-    expect(await upgraded.getVersion(), 3);
+    expect(await upgraded.getVersion(), 4);
     expect((await repo.measurementsOf(1)).map((m) => m.id), [newer, oldest]);
     final attachment = (await repo.attachmentsOf(1)).single;
     expect(attachment.measurementId, oldest);
@@ -382,6 +402,49 @@ void main() {
     await repo.deleteMeasurements([oldest]);
     expect(await repo.attachmentsOf(1), isEmpty);
     expect(storage.resolve(photo.relPath).existsSync(), isFalse);
+  });
+
+  test('v3 to v4 gives existing check-ins their date as title and keeps attachments', () async {
+    final legacyPath = p.join(tempDir.path, 'v3.db');
+    final legacy = await _openLegacy(legacyPath, 3, _createV3Tables);
+    final recordedAt = DateTime(2026, 11, 1, 18, 30);
+    await legacy.insert('athletes', {
+      'id': 1,
+      'full_name': 'Ali Rezaei',
+      'first_name': 'Ali',
+      'last_name': 'Rezaei',
+      'created_at': 1000,
+      'updated_at': 1000,
+    });
+    final recordId = await legacy.insert('measurements', {
+      'athlete_id': 1,
+      'recorded_at': recordedAt.millisecondsSinceEpoch,
+      'weight_kg': 80,
+      'created_at': 1000,
+      'updated_at': 1000,
+    });
+    final pdf = await importSample('plan.pdf', AttachmentCategory.document);
+    await legacy.insert('attachments', {
+      'athlete_id': 1,
+      'measurement_id': recordId,
+      'category': 'document',
+      'rel_path': pdf.relPath,
+      'original_name': pdf.originalName,
+      'created_at': 1000,
+    });
+    await legacy.close();
+
+    final upgraded = await AppDatabase.open(factory: databaseFactoryFfi, path: legacyPath);
+    addTearDown(upgraded.close);
+    final repo = AthleteRepository(upgraded, storage);
+
+    expect(await upgraded.getVersion(), 4);
+    final record = (await repo.measurementsOf(1)).single;
+    expect(record.title, '2026/11/01');
+    expect(record[MeasureField.weight], 80);
+    final attachment = (await repo.attachmentsOf(1)).single;
+    expect(attachment.measurementId, recordId);
+    expect(storage.resolve(attachment.relPath).existsSync(), isTrue);
   });
 
   test('splitFullName splits on the first whitespace', () {

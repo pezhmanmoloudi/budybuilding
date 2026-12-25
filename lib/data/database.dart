@@ -3,7 +3,7 @@ import 'package:sqflite/sqflite.dart';
 
 class AppDatabase {
   static const fileName = 'budybuling.db';
-  static const schemaVersion = 3;
+  static const schemaVersion = 4;
 
   static final _whitespace = RegExp(r'\s+');
 
@@ -25,11 +25,13 @@ class AppDatabase {
     await _createV1(db);
     await _migrateToV2(db);
     await _migrateToV3(db);
+    await _migrateToV4(db);
   }
 
   static Future<void> _upgradeSchema(Database db, int oldVersion, int newVersion) async {
     if (oldVersion < 2) await _migrateToV2(db);
     if (oldVersion < 3) await _migrateToV3(db);
+    if (oldVersion < 4) await _migrateToV4(db);
   }
 
   static Future<void> _createV1(Database db) async {
@@ -141,6 +143,16 @@ class AppDatabase {
         whereArgs: [athleteId],
       );
     }
+  }
+
+  // Existing check-ins get their date as title so they pass the required-title check.
+  static Future<void> _migrateToV4(Database db) async {
+    await db.execute("ALTER TABLE measurements ADD COLUMN title TEXT NOT NULL DEFAULT ''");
+    await db.execute('''
+      UPDATE measurements
+      SET title = strftime('%Y/%m/%d', recorded_at / 1000, 'unixepoch', 'localtime')
+      WHERE title = ''
+    ''');
   }
 
   static (String, String) splitFullName(String fullName) {

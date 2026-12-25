@@ -84,6 +84,7 @@ FakeAthleteRepository _aliWithCheckIn() => FakeAthleteRepository(
         Measurement(
           id: 5,
           athleteId: 1,
+          title: 'Cycle 1 start',
           recordedAt: DateTime(2026, 11, 1),
           values: const {MeasureField.weight: 80, MeasureField.chest: 104},
           createdAt: DateTime(2026, 11, 1),
@@ -254,6 +255,7 @@ void main() {
     expect(find.text('Weight (kg)'), findsOneWidget);
     expect(find.text('Body fat (%)'), findsOneWidget);
 
+    await tester.enterText(find.byKey(const Key('field_title')), 'Monthly check');
     await tester.enterText(find.byKey(const Key('field_weight')), '81.5');
     await tester.enterText(find.byKey(const Key('field_arm')), '39');
     await tester.tap(find.byKey(const Key('save')));
@@ -261,6 +263,7 @@ void main() {
 
     final saved = repository.savedMeasurements.single;
     expect(saved.athleteId, 1);
+    expect(saved.title, 'Monthly check');
     expect(saved.recordedAt, today);
     expect(saved.values, {MeasureField.weight: 81.5, MeasureField.arm: 39});
     expect(find.text('Check-ins (2)'), findsOneWidget);
@@ -318,10 +321,25 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('saving an empty check-in is blocked with a short message', (tester) async {
+  testWidgets('a blank title shows an inline error and nothing is saved', (tester) async {
     final repository = _aliWithCheckIn();
     await openNewCheckIn(tester, repository);
 
+    await tester.enterText(find.byKey(const Key('field_weight')), '80');
+    await tester.enterText(find.byKey(const Key('field_title')), '   ');
+    await tester.tap(find.byKey(const Key('save')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('This field is required'), findsOneWidget);
+    expect(find.byType(MeasurementFormScreen), findsOneWidget);
+    expect(repository.savedMeasurements, isEmpty);
+  });
+
+  testWidgets('saving a check-in with only a title is blocked with a short message', (tester) async {
+    final repository = _aliWithCheckIn();
+    await openNewCheckIn(tester, repository);
+
+    await tester.enterText(find.byKey(const Key('field_title')), 'Monthly check');
     await tester.tap(find.byKey(const Key('save')));
     await tester.pumpAndSettle();
 
@@ -344,6 +362,7 @@ void main() {
       await tester.enterText(finder, text);
     }
 
+    await tester.enterText(find.byKey(const Key('field_title')), 'Monthly check');
     await enter(MeasureField.weight, 'abc');
     await enter(MeasureField.arm, '-5');
     await enter(MeasureField.bodyFat, '101');
@@ -360,5 +379,61 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(repository.savedMeasurements.single.values, {MeasureField.weight: 81.5, MeasureField.bodyFat: 100});
+  });
+
+  testWidgets('check-ins can be searched by title or date and sorted', (tester) async {
+    final settings = await _settings({SettingsController.localeKey: 'en'});
+    Measurement record(int id, String title, DateTime date, double weight) => Measurement(
+          id: id,
+          athleteId: 1,
+          title: title,
+          recordedAt: date,
+          values: {MeasureField.weight: weight},
+          createdAt: date,
+          updatedAt: date,
+        );
+    final repository = FakeAthleteRepository(
+      [_athlete(1, 'Ali', 'Rezaei')],
+      [
+        record(1, 'Bulk start', DateTime(2026, 9, 1), 85),
+        record(2, 'Cut week 4', DateTime(2026, 10, 1), 82),
+        record(3, 'Arm day', DateTime(2026, 11, 1), 80),
+      ],
+    );
+    await _pumpApp(tester, settings: settings, repository: repository);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ali Rezaei'));
+    await tester.pumpAndSettle();
+
+    List<String> titles() =>
+        ['Bulk start', 'Cut week 4', 'Arm day'].where((title) => find.text(title).evaluate().isNotEmpty).toList()
+          ..sort((a, b) => tester.getTopLeft(find.text(a)).dy.compareTo(tester.getTopLeft(find.text(b)).dy));
+
+    expect(titles(), ['Arm day', 'Cut week 4', 'Bulk start']);
+
+    await tester.tap(find.byKey(const Key('record_sort')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Oldest').last);
+    await tester.pumpAndSettle();
+    expect(titles(), ['Bulk start', 'Cut week 4', 'Arm day']);
+
+    await tester.tap(find.byKey(const Key('record_sort')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Title').last);
+    await tester.pumpAndSettle();
+    expect(titles(), ['Arm day', 'Bulk start', 'Cut week 4']);
+
+    await tester.enterText(find.byKey(const Key('record_search')), 'CUT');
+    await tester.pumpAndSettle();
+    expect(titles(), ['Cut week 4']);
+
+    await tester.enterText(find.byKey(const Key('record_search')), '۲۰۲۶/۰۹');
+    await tester.pumpAndSettle();
+    expect(titles(), ['Bulk start']);
+
+    await tester.enterText(find.byKey(const Key('record_search')), 'nothing');
+    await tester.pumpAndSettle();
+    expect(titles(), isEmpty);
+    expect(find.text('No check-ins match your search'), findsOneWidget);
   });
 }

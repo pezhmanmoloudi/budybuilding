@@ -46,6 +46,7 @@ void main() {
   test('Measurement survives a database map round trip and computes BMI', () {
     final measurement = Measurement(
       athleteId: 3,
+      title: 'Cycle 2 start',
       recordedAt: DateTime(2026, 12, 1),
       values: const {MeasureField.weight: 80, MeasureField.height: 180, MeasureField.arm: 38.5},
       notes: 'Cycle 2',
@@ -57,6 +58,7 @@ void main() {
     final restored = Measurement.fromMap({...map, 'id': 4});
     expect(restored.id, 4);
     expect(restored.athleteId, 3);
+    expect(restored.title, 'Cycle 2 start');
     expect(restored.recordedAt, DateTime(2026, 12, 1));
     expect(restored.values, {MeasureField.weight: 80, MeasureField.height: 180, MeasureField.arm: 38.5});
     expect(restored.notes, 'Cycle 2');

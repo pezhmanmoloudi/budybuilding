@@ -54,6 +54,11 @@ double? parseLocalizedNumber(String input) {
 String formatNumber(double value) =>
     value == value.truncateToDouble() ? value.toInt().toString() : value.toString();
 
+String formatDate(DateTime value) {
+  String twoDigits(int n) => n.toString().padLeft(2, '0');
+  return '${value.year}/${twoDigits(value.month)}/${twoDigits(value.day)}';
+}
+
 String formatBytes(int bytes) {
   const units = ['KB', 'MB', 'GB'];
   if (bytes < 1024) return '$bytes B';

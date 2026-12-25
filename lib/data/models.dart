@@ -86,6 +86,7 @@ class Measurement {
   const Measurement({
     this.id,
     required this.athleteId,
+    required this.title,
     required this.recordedAt,
     this.values = const {},
     this.notes,
@@ -96,6 +97,7 @@ class Measurement {
   factory Measurement.fromMap(Map<String, Object?> map) => Measurement(
         id: map['id'] as int?,
         athleteId: map['athlete_id'] as int,
+        title: map['title'] as String? ?? '',
         recordedAt: DateTime.fromMillisecondsSinceEpoch(map['recorded_at'] as int),
         values: {
           for (final field in MeasureField.values)
@@ -108,6 +110,7 @@ class Measurement {
 
   final int? id;
   final int athleteId;
+  final String title;
   final DateTime recordedAt;
   final Map<MeasureField, double> values;
   final String? notes;
@@ -120,6 +123,7 @@ class Measurement {
 
   Map<String, Object?> toMap() => {
         'athlete_id': athleteId,
+        'title': title,
         'recorded_at': recordedAt.millisecondsSinceEpoch,
         for (final field in MeasureField.values) field.column: values[field],
         'notes': notes,

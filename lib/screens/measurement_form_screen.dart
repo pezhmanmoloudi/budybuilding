@@ -42,6 +42,7 @@ class _MeasurementFormScreenState extends State<MeasurementFormScreen> {
     for (final field in MeasureField.values)
       field: TextEditingController(text: _numberText(widget.measurement?[field])),
   };
+  late final _title = TextEditingController(text: widget.measurement?.title);
   late final _notes = TextEditingController(text: widget.measurement?.notes);
   late final List<Attachment> _kept = List.of(widget.attachments);
   final List<Attachment> _added = [];
@@ -68,7 +69,7 @@ class _MeasurementFormScreenState extends State<MeasurementFormScreen> {
 
   @override
   void dispose() {
-    for (final controller in [..._controllers.values, _notes]) {
+    for (final controller in [_title, ..._controllers.values, _notes]) {
       controller.dispose();
     }
     super.dispose();
@@ -225,6 +226,7 @@ class _MeasurementFormScreenState extends State<MeasurementFormScreen> {
     final measurement = Measurement(
       id: widget.measurement?.id,
       athleteId: widget.athleteId,
+      title: _title.text.trim(),
       recordedAt: _recordedAt,
       values: values,
       notes: notes.isEmpty ? null : notes,
@@ -305,6 +307,15 @@ class _MeasurementFormScreenState extends State<MeasurementFormScreen> {
                 icon: Icons.straighten,
                 child: Column(
                   children: [
+                    TextFormField(
+                      key: const Key('field_title'),
+                      controller: _title,
+                      textCapitalization: TextCapitalization.sentences,
+                      textInputAction: TextInputAction.next,
+                      decoration: fieldDecoration(s.recordTitle, Icons.title),
+                      validator: (value) => (value == null || value.trim().isEmpty) ? s.requiredField : null,
+                    ),
+                    gap,
                     InkWell(
                       key: const Key('field_date'),
                       borderRadius: BorderRadius.circular(14),

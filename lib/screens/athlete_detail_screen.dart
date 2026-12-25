@@ -4,6 +4,7 @@ import '../data/athlete_repository.dart';
 import '../data/models.dart';
 import '../l10n/strings.dart';
 import '../services/file_storage.dart';
+import '../utils/record_search.dart';
 import '../utils/text_utils.dart';
 import '../widgets/confirm_delete_dialog.dart';
 import '../widgets/empty_state.dart';
@@ -23,7 +24,9 @@ class AthleteDetailScreen extends StatefulWidget {
 }
 
 class _AthleteDetailScreenState extends State<AthleteDetailScreen> {
+  final _searchController = TextEditingController();
   final _selectedIds = <int>{};
+  RecordSort _sort = RecordSort.newest;
   Athlete? _athlete;
   Map<int?, List<Attachment>> _attachmentsByRecord = const {};
   List<Measurement> _measurements = const [];
@@ -34,7 +37,14 @@ class _AthleteDetailScreenState extends State<AthleteDetailScreen> {
   @override
   void initState() {
     super.initState();
+    _searchController.addListener(() => setState(() {}));
     _load();
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -106,6 +116,10 @@ class _AthleteDetailScreenState extends State<AthleteDetailScreen> {
     final s = S.of(context);
     final scheme = Theme.of(context).colorScheme;
     final athlete = _athlete;
+    final visible = sortRecords(
+      _measurements.where((measurement) => matchesRecordQuery(measurement, _searchController.text)),
+      _sort,
+    );
     if (_loading || athlete == null) {
       return Scaffold(
         appBar: AppBar(leading: const BackButton()),
@@ -171,12 +185,69 @@ class _AthleteDetailScreenState extends State<AthleteDetailScreen> {
                 ],
               ),
             ),
+            if (_measurements.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 8, 0),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        key: const Key('record_search'),
+                        controller: _searchController,
+                        textInputAction: TextInputAction.search,
+                        decoration: InputDecoration(
+                          hintText: s.searchRecordsHint,
+                          prefixIcon: const Icon(Icons.search),
+                          suffixIcon: _searchController.text.isEmpty
+                              ? null
+                              : IconButton(
+                                  tooltip: s.clearSearch,
+                                  icon: const Icon(Icons.close),
+                                  onPressed: _searchController.clear,
+                                ),
+                          filled: true,
+                          fillColor: scheme.surfaceContainerHighest.withValues(alpha: 0.7),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+                          border:
+                              OutlineInputBorder(borderRadius: BorderRadius.circular(28), borderSide: BorderSide.none),
+                        ),
+                      ),
+                    ),
+                    PopupMenuButton<RecordSort>(
+                      key: const Key('record_sort'),
+                      tooltip: s.sortBy,
+                      initialValue: _sort,
+                      onSelected: (sort) => setState(() => _sort = sort),
+                      itemBuilder: (context) => [
+                        for (final sort in RecordSort.values)
+                          PopupMenuItem(value: sort, child: Text(s.recordSortLabel(sort))),
+                      ],
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.sort, size: 18, color: scheme.primary),
+                            const SizedBox(width: 6),
+                            Text(s.recordSortLabel(_sort), style: TextStyle(color: scheme.primary)),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             if (_measurements.isEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 32),
                 child: EmptyState(icon: Icons.straighten, title: s.noRecords),
+              )
+            else if (visible.isEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 32),
+                child: EmptyState(icon: Icons.search_off, title: s.noRecordResults),
               ),
-            for (final measurement in _measurements)
+            for (final measurement in visible)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
                 child: _MeasurementCard(
@@ -307,9 +378,20 @@ class _MeasurementCard extends StatelessWidget {
                     Icon(selected ? Icons.check_circle : Icons.event_outlined, size: 18, color: scheme.primary),
                     const SizedBox(width: 6),
                     Expanded(
-                      child: Text(
-                        s.date(measurement.recordedAt),
-                        style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            measurement.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+                          ),
+                          Text(
+                            s.date(measurement.recordedAt),
+                            style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                          ),
+                        ],
                       ),
                     ),
                     if (media.isNotEmpty) _CountChip(icon: Icons.photo_library_outlined, count: media.length),

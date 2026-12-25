@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../data/models.dart';
 import '../utils/athlete_search.dart';
+import '../utils/record_search.dart';
 import '../utils/text_utils.dart';
 
 class S {
@@ -54,6 +55,9 @@ class S {
   String get recordDate => _t('Date', 'تاریخ');
   String get measurements => _t('Measurements', 'اندازه‌ها');
   String get notes => _t('Notes', 'یادداشت');
+  String get recordTitle => _t('Title', 'عنوان');
+  String get searchRecordsHint => _t('Search title, notes or date', 'جستجوی عنوان، یادداشت یا تاریخ');
+  String get noRecordResults => _t('No check-ins match your search', 'اندازه‌گیری‌ای با این جستجو پیدا نشد');
   String get deleteRecordTitle => _t('Delete check-ins', 'حذف اندازه‌گیری‌ها');
   String get requiredField => _t('This field is required', 'این فیلد الزامی است');
   String get invalidNumber => _t('Enter a valid number', 'یک عدد معتبر وارد کنید');
@@ -102,6 +106,13 @@ class S {
         MeasureField.bodyFat => _t('Body fat (%)', 'چربی بدن (٪)'),
       };
 
+  String recordSortLabel(RecordSort sort) => switch (sort) {
+        RecordSort.newest => _t('Newest', 'جدیدترین'),
+        RecordSort.oldest => _t('Oldest', 'قدیمی‌ترین'),
+        RecordSort.title => _t('Title', 'عنوان'),
+        RecordSort.weight => _t('Weight', 'وزن'),
+      };
+
   String themeLabel(ThemeMode mode) => switch (mode) {
         ThemeMode.light => _t('Light', 'روشن'),
         ThemeMode.dark => _t('Dark', 'تیره'),
@@ -115,8 +126,5 @@ class S {
         BmiCategory.obese => _t('Obese', 'چاقی'),
       };
 
-  String date(DateTime value) {
-    String twoDigits(int n) => n.toString().padLeft(2, '0');
-    return digits('${value.year}/${twoDigits(value.month)}/${twoDigits(value.day)}');
-  }
+  String date(DateTime value) => digits(formatDate(value));
 }
