@@ -29,6 +29,11 @@ android {
         versionName = flutter.versionName
     }
 
+    // lintVital crashes (NoSuchMethodError in JavaDocParser) on image_picker_android sources.
+    lint {
+        checkReleaseBuilds = false
+    }
+
     buildTypes {
         release {
             // TODO: Add your own signing config for the release build.
