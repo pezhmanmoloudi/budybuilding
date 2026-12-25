@@ -3,7 +3,7 @@ const _arabicDigits = '٠١٢٣٤٥٦٧٨٩';
 const _persianDecimalSeparator = '٫';
 
 final _diacritics = RegExp('[ً-ٰٟ]');
-final _invisibleMarks = RegExp('[​-‏‪-‮⁦-⁩﻿]');
+final _invisibleMarks = RegExp(r'[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]');
 final _whitespace = RegExp(r'\s+');
 final _asciiNumber = RegExp(r'\d+(\.\d+)?');
 
