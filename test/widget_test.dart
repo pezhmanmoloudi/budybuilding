@@ -22,6 +22,7 @@ class FakeAthleteRepository implements AthleteRepository {
   final List<int> deletedIds = [];
   final List<Measurement> savedMeasurements = [];
   final List<int> deletedMeasurementIds = [];
+  final List<Athlete> savedAthletes = [];
 
   @override
   Future<List<Athlete>> listAthletes() async => List.of(_athletes);
@@ -59,7 +60,10 @@ class FakeAthleteRepository implements AthleteRepository {
   }
 
   @override
-  Future<int> saveAthlete(Athlete athlete) async => athlete.id ?? 999;
+  Future<int> saveAthlete(Athlete athlete) async {
+    savedAthletes.add(athlete);
+    return athlete.id ?? 999;
+  }
 
   @override
   Future<void> deleteAthletes(Iterable<int> ids) async {
@@ -68,18 +72,19 @@ class FakeAthleteRepository implements AthleteRepository {
   }
 }
 
-Athlete _athlete(int id, String first, String last, {String? phone, double? weight}) => Athlete(
+Athlete _athlete(int id, String first, String last, {String? phone, String? email, double? weight}) => Athlete(
       id: id,
       firstName: first,
       lastName: last,
       phone: phone,
+      email: email,
       latestWeightKg: weight,
       createdAt: DateTime(2026, 1, id),
       updatedAt: DateTime(2026, 1, id),
     );
 
 FakeAthleteRepository _aliWithCheckIn() => FakeAthleteRepository(
-      [_athlete(1, 'Ali', 'Rezaei', phone: '0912', weight: 80)],
+      [_athlete(1, 'Ali', 'Rezaei', phone: '0912', email: 'ali@example.com', weight: 80)],
       [
         Measurement(
           id: 5,
@@ -239,6 +244,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('0912'), findsOneWidget);
+    expect(find.text('ali@example.com'), findsOneWidget);
     expect(find.byType(TabBar), findsNothing);
     expect(find.text('Photos & Videos'), findsNothing);
     expect(find.text('Check-ins (1)'), findsOneWidget);
@@ -460,5 +466,34 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('۱ مورد انتخاب شد'), findsOneWidget);
     expect(addRecord, findsNothing);
+  });
+
+  testWidgets('athlete form has identity fields only and validates an optional email', (tester) async {
+    final settings = await _settings({SettingsController.localeKey: 'en'});
+    final repository = FakeAthleteRepository();
+    await _pumpApp(tester, settings: settings, repository: repository);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('add')));
+    await tester.pumpAndSettle();
+
+    for (final key in ['field_first_name', 'field_last_name', 'field_phone', 'field_email']) {
+      expect(find.byKey(Key(key)), findsOneWidget, reason: key);
+    }
+    for (final label in ['Weight (kg)', 'Height (cm)', 'Photos & Videos', 'Documents & Files']) {
+      expect(find.text(label), findsNothing, reason: label);
+    }
+
+    await tester.enterText(find.byKey(const Key('field_first_name')), 'Sara');
+    await tester.enterText(find.byKey(const Key('field_email')), 'sara@');
+    await tester.tap(find.byKey(const Key('save')));
+    await tester.pumpAndSettle();
+    expect(find.text('Enter a valid email'), findsOneWidget);
+    expect(repository.savedAthletes, isEmpty);
+
+    await tester.enterText(find.byKey(const Key('field_email')), ' sara@example.com ');
+    await tester.tap(find.byKey(const Key('save')));
+    await tester.pumpAndSettle();
+    final saved = repository.savedAthletes.single;
+    expect((saved.firstName, saved.email), ('Sara', 'sara@example.com'));
   });
 }

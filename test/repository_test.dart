@@ -75,6 +75,11 @@ Future<void> _createV3Tables(Database db) async {
   await db.execute('CREATE INDEX idx_attachments_measurement ON attachments (measurement_id)');
 }
 
+Future<void> _createV4Tables(Database db) async {
+  await _createV3Tables(db);
+  await db.execute("ALTER TABLE measurements ADD COLUMN title TEXT NOT NULL DEFAULT ''");
+}
+
 Future<Database> _openLegacy(String path, int version, Future<void> Function(Database) create) =>
     databaseFactoryFfi.openDatabase(
       path,
@@ -189,12 +194,13 @@ void main() {
       firstName: 'Ali',
       lastName: 'Reza',
       phone: '0912',
+      email: 'ali@example.com',
       createdAt: current.createdAt,
       updatedAt: DateTime.now(),
     ));
 
     final saved = (await repository.getAthlete(id))!;
-    expect((saved.fullName, saved.phone), ('Ali Reza', '0912'));
+    expect((saved.fullName, saved.phone, saved.email), ('Ali Reza', '0912', 'ali@example.com'));
   });
 
   test('deleting athletes removes their rows, check-ins, attachments and files', () async {
@@ -317,7 +323,7 @@ void main() {
       addTearDown(upgraded.close);
       final repo = AthleteRepository(upgraded, storage);
 
-      expect(await upgraded.getVersion(), 4);
+      expect(await upgraded.getVersion(), 5);
       final ali = (await repo.getAthlete(1))!;
       expect((ali.firstName, ali.lastName, ali.phone), ('Ali', 'Reza   Ahmadi', '0912'));
       expect(ali.latestWeightKg, 80);
@@ -393,7 +399,7 @@ void main() {
     addTearDown(upgraded.close);
     final repo = AthleteRepository(upgraded, storage);
 
-    expect(await upgraded.getVersion(), 4);
+    expect(await upgraded.getVersion(), 5);
     expect((await repo.measurementsOf(1)).map((m) => m.id), [newer, oldest]);
     final attachment = (await repo.attachmentsOf(1)).single;
     expect(attachment.measurementId, oldest);
@@ -438,10 +444,56 @@ void main() {
     addTearDown(upgraded.close);
     final repo = AthleteRepository(upgraded, storage);
 
-    expect(await upgraded.getVersion(), 4);
+    expect(await upgraded.getVersion(), 5);
     final record = (await repo.measurementsOf(1)).single;
     expect(record.title, '2026/11/01');
     expect(record[MeasureField.weight], 80);
+    final attachment = (await repo.attachmentsOf(1)).single;
+    expect(attachment.measurementId, recordId);
+    expect(storage.resolve(attachment.relPath).existsSync(), isTrue);
+  });
+
+  test('v4 to v5 adds an empty email and keeps athletes, check-ins and attachments', () async {
+    final legacyPath = p.join(tempDir.path, 'v4.db');
+    final legacy = await _openLegacy(legacyPath, 4, _createV4Tables);
+    await legacy.insert('athletes', {
+      'id': 1,
+      'full_name': 'Ali Rezaei',
+      'first_name': 'Ali',
+      'last_name': 'Rezaei',
+      'phone': '0912',
+      'created_at': 1000,
+      'updated_at': 1000,
+    });
+    final recordId = await legacy.insert('measurements', {
+      'athlete_id': 1,
+      'title': 'Cycle 1',
+      'recorded_at': 1000,
+      'weight_kg': 80,
+      'created_at': 1000,
+      'updated_at': 1000,
+    });
+    final photo = await importSample('front.jpg', AttachmentCategory.media);
+    await legacy.insert('attachments', {
+      'athlete_id': 1,
+      'measurement_id': recordId,
+      'category': 'media',
+      'media_type': 'image',
+      'rel_path': photo.relPath,
+      'original_name': photo.originalName,
+      'created_at': 1000,
+    });
+    await legacy.close();
+
+    final upgraded = await AppDatabase.open(factory: databaseFactoryFfi, path: legacyPath);
+    addTearDown(upgraded.close);
+    final repo = AthleteRepository(upgraded, storage);
+
+    expect(await upgraded.getVersion(), 5);
+    final ali = (await repo.getAthlete(1))!;
+    expect((ali.fullName, ali.phone, ali.email, ali.latestWeightKg), ('Ali Rezaei', '0912', null, 80));
+    final record = (await repo.measurementsOf(1)).single;
+    expect((record.id, record.title), (recordId, 'Cycle 1'));
     final attachment = (await repo.attachmentsOf(1)).single;
     expect(attachment.measurementId, recordId);
     expect(storage.resolve(attachment.relPath).existsSync(), isTrue);

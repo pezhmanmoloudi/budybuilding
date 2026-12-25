@@ -310,6 +310,17 @@ class _ProfileCard extends StatelessWidget {
                         Text(s.digits(athlete.phone!), textDirection: TextDirection.ltr),
                       ],
                     ),
+                  if (athlete.email != null)
+                    Row(
+                      children: [
+                        Icon(Icons.email_outlined, size: 16, color: scheme.onSurfaceVariant),
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child:
+                              Text(athlete.email!, textDirection: TextDirection.ltr, overflow: TextOverflow.ellipsis),
+                        ),
+                      ],
+                    ),
                   Text(
                     '${s.addedOn}: ${s.date(athlete.createdAt)}',
                     style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),

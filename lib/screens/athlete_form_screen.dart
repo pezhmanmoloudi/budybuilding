@@ -21,13 +21,16 @@ class _AthleteFormScreenState extends State<AthleteFormScreen> {
   late final _firstName = TextEditingController(text: widget.athlete?.firstName);
   late final _lastName = TextEditingController(text: widget.athlete?.lastName);
   late final _phone = TextEditingController(text: widget.athlete?.phone);
+  late final _email = TextEditingController(text: widget.athlete?.email);
   bool _saving = false;
+
+  static final _emailPattern = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
 
   bool get _isEditing => widget.athlete != null;
 
   @override
   void dispose() {
-    for (final controller in [_firstName, _lastName, _phone]) {
+    for (final controller in [_firstName, _lastName, _phone, _email]) {
       controller.dispose();
     }
     super.dispose();
@@ -42,11 +45,13 @@ class _AthleteFormScreenState extends State<AthleteFormScreen> {
     setState(() => _saving = true);
     final now = DateTime.now();
     final phone = normalizeDigits(_phone.text).trim();
+    final email = _email.text.trim();
     final athlete = Athlete(
       id: widget.athlete?.id,
       firstName: _firstName.text.trim(),
       lastName: _lastName.text.trim(),
       phone: phone.isEmpty ? null : phone,
+      email: email.isEmpty ? null : email,
       createdAt: widget.athlete?.createdAt ?? now,
       updatedAt: now,
     );
@@ -105,8 +110,20 @@ class _AthleteFormScreenState extends State<AthleteFormScreen> {
                     key: const Key('field_phone'),
                     controller: _phone,
                     keyboardType: TextInputType.phone,
-                    textInputAction: TextInputAction.done,
+                    textInputAction: TextInputAction.next,
                     decoration: fieldDecoration(s.phone, Icons.phone_outlined),
+                  ),
+                  gap,
+                  TextFormField(
+                    key: const Key('field_email'),
+                    controller: _email,
+                    keyboardType: TextInputType.emailAddress,
+                    textInputAction: TextInputAction.done,
+                    decoration: fieldDecoration(s.email, Icons.email_outlined),
+                    validator: (value) {
+                      final text = value?.trim() ?? '';
+                      return text.isEmpty || _emailPattern.hasMatch(text) ? null : s.invalidEmail;
+                    },
                   ),
                 ],
               ),

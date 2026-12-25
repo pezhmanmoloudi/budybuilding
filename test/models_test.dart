@@ -26,6 +26,7 @@ void main() {
       firstName: 'Ali',
       lastName: 'Rezaei',
       phone: '0912',
+      email: 'ali@example.com',
       createdAt: DateTime.fromMillisecondsSinceEpoch(1000),
       updatedAt: DateTime.fromMillisecondsSinceEpoch(2000),
     );
@@ -35,6 +36,7 @@ void main() {
     expect(restored.id, 7);
     expect(restored.fullName, 'Ali Rezaei');
     expect(restored.latestWeightKg, 80.5);
+    expect(restored.email, 'ali@example.com');
     expect(restored.createdAt, athlete.createdAt);
   });
 

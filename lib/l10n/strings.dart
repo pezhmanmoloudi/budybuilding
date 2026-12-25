@@ -47,6 +47,8 @@ class S {
   String get firstName => _t('First name', 'نام');
   String get lastName => _t('Last name', 'نام خانوادگی');
   String get phone => _t('Phone number', 'شماره تلفن');
+  String get email => _t('Email', 'ایمیل');
+  String get invalidEmail => _t('Enter a valid email', 'یک ایمیل معتبر وارد کنید');
   String get kg => _t('kg', 'کیلو');
   String get records => _t('Check-ins', 'سوابق اندازه‌گیری');
   String get addRecord => _t('Add check-in', 'افزودن اندازه‌گیری');

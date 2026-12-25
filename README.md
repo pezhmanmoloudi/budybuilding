@@ -6,7 +6,7 @@ Offline-first Android app for managing bodybuilding athletes.
 - Persian (FA, RTL) by default. English (EN, LTR) is available from the globe icon.
 - Light, Dark and Auto themes.
 - Search works in Persian and English, with sorting and long-press multi-delete.
-- Athlete profiles hold identity only (first name, last name, phone) and a list of dated check-ins, newest first.
+- Athlete profiles hold identity only (first name, last name, phone, optional email) and a list of dated check-ins, newest first.
 - Each check-in holds weight (kg), height, chest, shoulders, waist, hips, arm, forearm, thigh, calf (cm), body fat (%), notes, BMI, and its own photos, videos and documents. The date defaults to today and can be backdated. No field is required, but an empty check-in is not saved, and filled numbers must be plain positive values within sensible bounds (body fat up to 100%).
 - Each check-in has a required title. The check-in list can be searched by title, notes or date, and sorted by newest, oldest, title or weight.
 - Check-ins work like the Home list: tap to open and edit, long-press to select, then delete with confirmation. Deleting a check-in also deletes its files.

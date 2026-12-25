@@ -26,6 +26,7 @@ class Athlete {
     required this.firstName,
     this.lastName = '',
     this.phone,
+    this.email,
     required this.createdAt,
     required this.updatedAt,
     this.latestWeightKg,
@@ -36,6 +37,7 @@ class Athlete {
         firstName: map['first_name'] as String,
         lastName: map['last_name'] as String? ?? '',
         phone: map['phone'] as String?,
+        email: map['email'] as String?,
         createdAt: DateTime.fromMillisecondsSinceEpoch(map['created_at'] as int),
         updatedAt: DateTime.fromMillisecondsSinceEpoch(map['updated_at'] as int),
         latestWeightKg: (map['latest_weight_kg'] as num?)?.toDouble(),
@@ -45,6 +47,7 @@ class Athlete {
   final String firstName;
   final String lastName;
   final String? phone;
+  final String? email;
   final DateTime createdAt;
   final DateTime updatedAt;
   final double? latestWeightKg;
@@ -57,6 +60,7 @@ class Athlete {
         'last_name': lastName,
         'full_name': fullName,
         'phone': phone,
+        'email': email,
         'created_at': createdAt.millisecondsSinceEpoch,
         'updated_at': updatedAt.millisecondsSinceEpoch,
       };
