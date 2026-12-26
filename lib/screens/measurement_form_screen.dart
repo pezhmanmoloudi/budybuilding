@@ -203,14 +203,6 @@ class _MeasurementFormScreenState extends State<MeasurementFormScreen> {
     if (picked != null) setState(() => _recordedAt = picked);
   }
 
-  String? _validateNumber(String? value, MeasureField field) {
-    final text = value?.trim() ?? '';
-    if (text.isEmpty) return null;
-    final number = parseLocalizedNumber(text);
-    final valid = number != null && number > 0 && number >= field.min && number <= field.max;
-    return valid ? null : S.of(context).invalidNumber;
-  }
-
   Future<void> _save() async {
     if (_saving || _importing || !_formKey.currentState!.validate()) return;
     final notes = _notes.text.trim();
@@ -218,10 +210,6 @@ class _MeasurementFormScreenState extends State<MeasurementFormScreen> {
       for (final entry in _controllers.entries)
         if (parseLocalizedNumber(entry.value.text) case final number?) entry.key: number,
     };
-    if (values.isEmpty && notes.isEmpty && _all.isEmpty) {
-      _showMessage(S.of(context).noDataEntered);
-      return;
-    }
     setState(() => _saving = true);
     final now = DateTime.now();
     final measurement = Measurement(
@@ -262,7 +250,6 @@ class _MeasurementFormScreenState extends State<MeasurementFormScreen> {
         keyboardType: const TextInputType.numberWithOptions(decimal: true),
         textInputAction: TextInputAction.next,
         decoration: fieldDecoration(s.measureLabel(field), _iconOf(field)),
-        validator: (value) => _validateNumber(value, field),
       );
 
   @override

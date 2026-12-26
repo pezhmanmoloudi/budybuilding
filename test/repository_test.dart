@@ -227,6 +227,17 @@ void main() {
     expect(storage.resolve(pdf.relPath).existsSync(), isFalse);
   });
 
+  test('a check-in with only a title is saved and read back', () async {
+    final id = await repository.saveAthlete(newAthlete('Ali'));
+    final recordId = await repository.saveMeasurement(newMeasurement(id, DateTime(2026, 12, 1), title: 'Visit'));
+
+    final record = (await repository.measurementsOf(id)).single;
+    expect((record.id, record.title, record.notes), (recordId, 'Visit', null));
+    expect(record.values, isEmpty);
+    expect(await repository.attachmentsOf(id), isEmpty);
+    expect((await repository.getAthlete(id))!.latestWeightKg, isNull);
+  });
+
   test('check-ins are created, listed newest first, edited and deleted', () async {
     final id = await repository.saveAthlete(newAthlete('Ali'));
     final sameDay = DateTime(2026, 12, 1);

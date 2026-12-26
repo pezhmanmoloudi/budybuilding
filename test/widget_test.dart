@@ -287,8 +287,8 @@ void main() {
     expect(find.text('Photos & Videos'), findsNothing);
     expect(find.text('Check-ins (1)'), findsOneWidget);
     expect(find.text('2026/11/01'), findsOneWidget);
-    expect(find.text('Chest (cm)'), findsOneWidget);
-    expect(find.text('104'), findsOneWidget);
+    expect(find.text('Chest (cm)'), findsNothing);
+    expect(find.text('104'), findsNothing);
 
     await tester.tap(find.byKey(const Key('add_record')));
     await tester.pumpAndSettle();
@@ -386,7 +386,7 @@ void main() {
     expect(repository.savedMeasurements, isEmpty);
   });
 
-  testWidgets('saving a check-in with only a title is blocked with a short message', (tester) async {
+  testWidgets('a check-in saves with only a title', (tester) async {
     final repository = _aliWithCheckIn();
     await openNewCheckIn(tester, repository);
 
@@ -394,16 +394,15 @@ void main() {
     await tester.tap(find.byKey(const Key('save')));
     await tester.pumpAndSettle();
 
-    expect(find.text('No data entered'), findsOneWidget);
-    expect(find.byType(MeasurementFormScreen), findsOneWidget);
-    expect(repository.savedMeasurements, isEmpty);
-
-    await tester.tap(find.byTooltip('Cancel'));
-    await tester.pumpAndSettle();
+    expect(find.byType(SnackBar), findsNothing);
     expect(find.byType(MeasurementFormScreen), findsNothing);
+    final saved = repository.savedMeasurements.single;
+    expect((saved.title, saved.notes), ('Monthly check', null));
+    expect(saved.values, isEmpty);
+    expect(find.text('Monthly check'), findsOneWidget);
   });
 
-  testWidgets('invalid numbers show inline errors and block saving; only filled fields are checked', (tester) async {
+  testWidgets('invalid numbers are ignored without errors; only the title is checked', (tester) async {
     final repository = _aliWithCheckIn();
     await openNewCheckIn(tester, repository);
 
@@ -416,20 +415,13 @@ void main() {
     await tester.enterText(find.byKey(const Key('field_title')), 'Monthly check');
     await enter(MeasureField.weight, 'abc');
     await enter(MeasureField.arm, '-5');
-    await enter(MeasureField.bodyFat, '101');
+    await enter(MeasureField.bodyFat, '150');
     await tester.tap(find.byKey(const Key('save')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Enter a valid number'), findsNWidgets(3));
-    expect(repository.savedMeasurements, isEmpty);
-
-    await enter(MeasureField.weight, '۸۱٫۵');
-    await enter(MeasureField.arm, '');
-    await enter(MeasureField.bodyFat, '100');
-    await tester.tap(find.byKey(const Key('save')));
-    await tester.pumpAndSettle();
-
-    expect(repository.savedMeasurements.single.values, {MeasureField.weight: 81.5, MeasureField.bodyFat: 100});
+    expect(find.text('Enter a valid number'), findsNothing);
+    expect(find.byType(MeasurementFormScreen), findsNothing);
+    expect(repository.savedMeasurements.single.values, {MeasureField.bodyFat: 150});
   });
 
   testWidgets('check-ins can be searched by title or date and sorted', (tester) async {
@@ -575,15 +567,39 @@ void main() {
     expectTitleBesideDate(tester, '۲۰۲۶/۱۱/۰۱', dateAfterInLtr: false);
   });
 
-  testWidgets('check-in preview shows tuition only when it is set', (tester) async {
-    await openAli(tester, locale: 'en');
-    expect(find.text('Tuition'), findsNothing);
-  });
+  testWidgets('check-in card shows only the title and date', (tester) async {
+    final settings = await _settings({SettingsController.localeKey: 'en'});
+    final repository = FakeAthleteRepository(
+      [_athlete(1, 'Ali', 'Rezaei', weight: 80)],
+      [
+        Measurement(
+          id: 5,
+          athleteId: 1,
+          title: 'Cycle 1 start',
+          recordedAt: DateTime(2026, 11, 1),
+          values: const {
+            MeasureField.weight: 80,
+            MeasureField.height: 180,
+            MeasureField.chest: 104,
+            MeasureField.tuition: 2500000,
+          },
+          notes: 'Felt strong',
+          createdAt: DateTime(2026, 11, 1),
+          updatedAt: DateTime(2026, 11, 1),
+        ),
+      ],
+    );
+    await _pumpApp(tester, settings: settings, repository: repository);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ali Rezaei'));
+    await tester.pumpAndSettle();
 
-  testWidgets('check-in preview shows a set tuition', (tester) async {
-    await openAli(tester, locale: 'en', tuition: 2500000);
-    expect(find.text('Tuition'), findsOneWidget);
-    expect(find.text('2500000'), findsOneWidget);
+    final card = find.ancestor(of: find.text('Cycle 1 start'), matching: find.byType(InkWell)).first;
+    final texts = tester.widgetList<Text>(find.descendant(of: card, matching: find.byType(Text)));
+    expect(texts.map((text) => text.data), ['Cycle 1 start', '2026/11/01']);
+    for (final hidden in ['Weight (kg)', 'Chest (cm)', 'Tuition', 'BMI', 'Felt strong', '2500000']) {
+      expect(find.text(hidden), findsNothing, reason: hidden);
+    }
   });
 
   testWidgets('tuition sits next to body fat, is optional and accepts only numbers', (tester) async {
@@ -605,7 +621,7 @@ void main() {
     expect(repository.savedMeasurements.single.values, {MeasureField.bodyFat: 15});
   });
 
-  testWidgets('invalid tuition blocks saving and Persian digits are saved', (tester) async {
+  testWidgets('invalid tuition is ignored and Persian digits are saved', (tester) async {
     final repository = _aliWithCheckIn();
     await openNewCheckIn(tester, repository);
     final tuition = find.byKey(const Key('field_tuition'));
@@ -615,13 +631,17 @@ void main() {
     await tester.enterText(tuition, 'abc');
     await tester.tap(find.byKey(const Key('save')));
     await tester.pumpAndSettle();
-    expect(find.text('Enter a valid number'), findsOneWidget);
-    expect(repository.savedMeasurements, isEmpty);
+    expect(find.text('Enter a valid number'), findsNothing);
+    expect(repository.savedMeasurements.single.values, isEmpty);
 
+    await tester.tap(find.byKey(const Key('add_record')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('field_title')), 'Monthly fee 2');
+    await tester.ensureVisible(tuition);
     await tester.enterText(tuition, '۲۵۰۰۰۰۰');
     await tester.tap(find.byKey(const Key('save')));
     await tester.pumpAndSettle();
-    expect(repository.savedMeasurements.single.values, {MeasureField.tuition: 2500000});
+    expect(repository.savedMeasurements.last.values, {MeasureField.tuition: 2500000});
   });
 
   testWidgets('tuition label is Persian in the Persian locale', (tester) async {

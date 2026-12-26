@@ -5,10 +5,8 @@ import '../data/models.dart';
 import '../l10n/strings.dart';
 import '../services/file_storage.dart';
 import '../utils/record_search.dart';
-import '../utils/text_utils.dart';
 import '../widgets/confirm_delete_dialog.dart';
 import '../widgets/empty_state.dart';
-import '../widgets/media_thumbnail.dart';
 import 'athlete_form_screen.dart';
 import 'measurement_form_screen.dart';
 
@@ -253,8 +251,6 @@ class _AthleteDetailScreenState extends State<AthleteDetailScreen> {
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
                 child: _MeasurementCard(
                   measurement: measurement,
-                  attachments: _attachmentsOf(measurement),
-                  storage: widget.storage,
                   selected: _selectedIds.contains(measurement.id),
                   onLongPress: () => _toggleSelection(measurement),
                   onTap: () => _selecting ? _toggleSelection(measurement) : _openMeasurement(measurement),
@@ -338,18 +334,12 @@ class _ProfileCard extends StatelessWidget {
 class _MeasurementCard extends StatelessWidget {
   const _MeasurementCard({
     required this.measurement,
-    required this.attachments,
-    required this.storage,
     required this.selected,
     required this.onTap,
     required this.onLongPress,
   });
 
-  static const _previewCount = 4;
-
   final Measurement measurement;
-  final List<Attachment> attachments;
-  final FileStorage storage;
   final bool selected;
   final VoidCallback onTap;
   final VoidCallback onLongPress;
@@ -359,10 +349,6 @@ class _MeasurementCard extends StatelessWidget {
     final s = S.of(context);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final bmi = measurement.bmi;
-    final notes = measurement.notes;
-    final media = attachments.where((attachment) => attachment.isMedia).toList();
-    final documentCount = attachments.length - media.length;
 
     return AnimatedContainer(
       duration: const Duration(milliseconds: 180),
@@ -382,177 +368,27 @@ class _MeasurementCard extends StatelessWidget {
           onLongPress: onLongPress,
           child: Padding(
             padding: const EdgeInsets.all(12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+            child: Row(
               children: [
-                Row(
-                  children: [
-                    Icon(selected ? Icons.check_circle : Icons.event_outlined, size: 18, color: scheme.primary),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Row(
-                        children: [
-                          Flexible(
-                            child: Text(
-                              measurement.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            s.date(measurement.recordedAt),
-                            style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (media.isNotEmpty) _CountChip(icon: Icons.photo_library_outlined, count: media.length),
-                    if (documentCount > 0) ...[
-                      const SizedBox(width: 6),
-                      _CountChip(icon: Icons.description_outlined, count: documentCount),
-                    ],
-                  ],
+                Icon(selected ? Icons.check_circle : Icons.event_outlined, size: 18, color: scheme.primary),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    measurement.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+                  ),
                 ),
-                if (measurement.values.isNotEmpty) ...[
-                  const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      for (final field in MeasureField.values)
-                        if (measurement[field] case final value?)
-                          _Stat(label: s.measureLabel(field), value: s.digits(formatNumber(value))),
-                    ],
-                  ),
-                ],
-                if (bmi != null) ...[
-                  const SizedBox(height: 10),
-                  _BmiBanner(bmi: bmi),
-                ],
-                if (media.isNotEmpty) ...[
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      for (final attachment in media.take(_previewCount))
-                        Padding(
-                          padding: const EdgeInsetsDirectional.only(end: 6),
-                          child: SizedBox.square(
-                            dimension: 56,
-                            child: MediaThumbnail(attachment: attachment, storage: storage),
-                          ),
-                        ),
-                    ],
-                  ),
-                ],
-                if (notes != null) ...[
-                  const SizedBox(height: 10),
-                  Text(notes, style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant)),
-                ],
+                const SizedBox(width: 8),
+                Text(
+                  s.date(measurement.recordedAt),
+                  style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                ),
               ],
             ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _CountChip extends StatelessWidget {
-  const _CountChip({required this.icon, required this.count});
-
-  final IconData icon;
-  final int count;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(color: scheme.surface, borderRadius: BorderRadius.circular(20)),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 14, color: scheme.onSurfaceVariant),
-          const SizedBox(width: 4),
-          Text(S.of(context).digits(count), style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
-        ],
-      ),
-    );
-  }
-}
-
-class _Stat extends StatelessWidget {
-  const _Stat({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-      decoration: BoxDecoration(color: scheme.surface, borderRadius: BorderRadius.circular(14)),
-      child: Column(
-        children: [
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
-          ),
-          const SizedBox(height: 4),
-          Text(value, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
-        ],
-      ),
-    );
-  }
-}
-
-class _BmiBanner extends StatelessWidget {
-  const _BmiBanner({required this.bmi});
-
-  final double? bmi;
-
-  static Color _colorFor(BmiCategory category) => switch (category) {
-        BmiCategory.underweight => const Color(0xFF1E88E5),
-        BmiCategory.normal => const Color(0xFF2E7D32),
-        BmiCategory.overweight => const Color(0xFFEF6C00),
-        BmiCategory.obese => const Color(0xFFC62828),
-      };
-
-  @override
-  Widget build(BuildContext context) {
-    final s = S.of(context);
-    final theme = Theme.of(context);
-    final value = bmi;
-    if (value == null) {
-      return Text(s.bmiUnavailable, style: theme.textTheme.bodySmall);
-    }
-    final category = BmiCategory.of(value);
-    final color = _colorFor(category);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(color: color.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(14)),
-      child: Row(
-        children: [
-          Icon(Icons.speed, color: color),
-          const SizedBox(width: 10),
-          Expanded(child: Text(s.bmi, style: theme.textTheme.titleSmall)),
-          Text(
-            s.digits(value.toStringAsFixed(1)),
-            style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800, color: color),
-          ),
-          const SizedBox(width: 10),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(20)),
-            child: Text(s.bmiLabel(category), style: const TextStyle(color: Colors.white, fontSize: 12)),
-          ),
-        ],
       ),
     );
   }

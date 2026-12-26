@@ -67,24 +67,22 @@ class Athlete {
 }
 
 enum MeasureField {
-  weight('weight_kg', 20, 400),
-  height('height_cm', 50, 260),
-  chest('chest_cm', 30, 250),
-  shoulders('shoulders_cm', 30, 250),
-  waist('waist_cm', 30, 250),
-  hips('hips_cm', 30, 250),
-  arm('arm_cm', 10, 100),
-  forearm('forearm_cm', 10, 100),
-  thigh('thigh_cm', 20, 150),
-  calf('calf_cm', 10, 100),
-  bodyFat('body_fat_pct', 0, 100),
-  tuition('tuition', 0, 1e12);
+  weight('weight_kg'),
+  height('height_cm'),
+  chest('chest_cm'),
+  shoulders('shoulders_cm'),
+  waist('waist_cm'),
+  hips('hips_cm'),
+  arm('arm_cm'),
+  forearm('forearm_cm'),
+  thigh('thigh_cm'),
+  calf('calf_cm'),
+  bodyFat('body_fat_pct'),
+  tuition('tuition');
 
-  const MeasureField(this.column, this.min, this.max);
+  const MeasureField(this.column);
 
   final String column;
-  final double min;
-  final double max;
 }
 
 class Measurement {
