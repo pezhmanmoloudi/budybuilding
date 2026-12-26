@@ -50,21 +50,47 @@ void main() {
       athleteId: 3,
       title: 'Cycle 2 start',
       recordedAt: DateTime(2026, 12, 1),
-      values: const {MeasureField.weight: 80, MeasureField.height: 180, MeasureField.arm: 38.5},
+      values: const {
+        MeasureField.weight: 80,
+        MeasureField.height: 180,
+        MeasureField.arm: 38.5,
+        MeasureField.tuition: 2500000,
+      },
       notes: 'Cycle 2',
       createdAt: DateTime.fromMillisecondsSinceEpoch(1000),
       updatedAt: DateTime.fromMillisecondsSinceEpoch(2000),
     );
     final map = measurement.toMap();
     expect(map['chest_cm'], isNull);
+    expect(map['tuition'], 2500000);
     final restored = Measurement.fromMap({...map, 'id': 4});
     expect(restored.id, 4);
     expect(restored.athleteId, 3);
     expect(restored.title, 'Cycle 2 start');
     expect(restored.recordedAt, DateTime(2026, 12, 1));
-    expect(restored.values, {MeasureField.weight: 80, MeasureField.height: 180, MeasureField.arm: 38.5});
+    expect(restored.values, {
+      MeasureField.weight: 80,
+      MeasureField.height: 180,
+      MeasureField.arm: 38.5,
+      MeasureField.tuition: 2500000,
+    });
     expect(restored.notes, 'Cycle 2');
     expect(restored.bmi!.toStringAsFixed(1), '24.7');
+  });
+
+  test('Measurement without tuition stores null and reads none back', () {
+    final measurement = Measurement(
+      athleteId: 3,
+      title: 'No fee',
+      recordedAt: DateTime(2026, 12, 1),
+      values: const {MeasureField.bodyFat: 15},
+      createdAt: DateTime(2026, 12, 1),
+      updatedAt: DateTime(2026, 12, 1),
+    );
+    final map = measurement.toMap();
+    expect(map.containsKey('tuition'), isTrue);
+    expect(map['tuition'], isNull);
+    expect(Measurement.fromMap({...map, 'id': 1})[MeasureField.tuition], isNull);
   });
 
   test('Attachment stores media type and extension', () {

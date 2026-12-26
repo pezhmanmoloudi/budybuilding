@@ -64,6 +64,7 @@ class _MeasurementFormScreenState extends State<MeasurementFormScreen> {
         MeasureField.weight => Icons.monitor_weight_outlined,
         MeasureField.height => Icons.height,
         MeasureField.bodyFat => Icons.percent,
+        MeasureField.tuition => Icons.payments_outlined,
         _ => Icons.straighten,
       };
 
@@ -386,34 +387,16 @@ class _MeasurementFormScreenState extends State<MeasurementFormScreen> {
                         ),
                       ],
                     ),
-                    if (media.isNotEmpty) ...[
-                      const SizedBox(height: 12),
-                      GridView.count(
-                        crossAxisCount: 4,
-                        mainAxisSpacing: 6,
-                        crossAxisSpacing: 6,
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        children: [
-                          for (final attachment in media)
-                            Stack(
-                              fit: StackFit.expand,
-                              children: [
-                                MediaThumbnail(
-                                  attachment: attachment,
-                                  storage: widget.storage,
-                                  onTap: () => _openMedia(media, media.indexOf(attachment)),
-                                ),
-                                PositionedDirectional(
-                                  top: 4,
-                                  end: 4,
-                                  child: _RemoveBadge(tooltip: s.remove, onTap: () => _remove(attachment)),
-                                ),
-                              ],
-                            ),
-                        ],
+                    for (final attachment in media)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: DocumentTile(
+                          attachment: attachment,
+                          leading: MediaThumbnail(attachment: attachment, storage: widget.storage),
+                          onTap: () => _openMedia(media, media.indexOf(attachment)),
+                          onRemove: () => _remove(attachment),
+                        ),
                       ),
-                    ],
                   ],
                 ),
               ),
@@ -492,32 +475,6 @@ class _BmiPreview extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _RemoveBadge extends StatelessWidget {
-  const _RemoveBadge({required this.tooltip, required this.onTap});
-
-  final String tooltip;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Tooltip(
-      message: tooltip,
-      child: Material(
-        color: Colors.black54,
-        shape: const CircleBorder(),
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: onTap,
-          child: const Padding(
-            padding: EdgeInsets.all(4),
-            child: Icon(Icons.close, size: 16, color: Colors.white),
-          ),
-        ),
       ),
     );
   }

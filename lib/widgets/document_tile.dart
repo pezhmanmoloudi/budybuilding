@@ -5,41 +5,78 @@ import '../l10n/strings.dart';
 import '../utils/text_utils.dart';
 
 class DocumentTile extends StatelessWidget {
-  const DocumentTile({super.key, required this.attachment, this.onTap, this.onRemove});
+  const DocumentTile({super.key, required this.attachment, this.leading, this.onTap, this.onRemove});
 
   final Attachment attachment;
+  final Widget? leading;
   final VoidCallback? onTap;
   final VoidCallback? onRemove;
 
   @override
   Widget build(BuildContext context) {
     final s = S.of(context);
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final style = _styleFor(attachment.extension);
     final type = attachment.extension.isEmpty ? s.file : attachment.extension.toUpperCase();
     return Material(
       color: scheme.surfaceContainerLow,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(18),
         side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.6)),
       ),
       clipBehavior: Clip.antiAlias,
-      child: ListTile(
+      child: InkWell(
         onTap: onTap,
-        leading: Container(
-          width: 44,
-          height: 44,
-          decoration: BoxDecoration(
-            color: style.color.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(12, 12, 4, 12),
+          child: Row(
+            children: [
+              SizedBox.square(
+                dimension: 40,
+                child: leading ??
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: style.color.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(style.icon, color: style.color, size: 22),
+                    ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      attachment.originalName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '$type · ${s.digits(formatBytes(attachment.sizeBytes))}',
+                      style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                    ),
+                  ],
+                ),
+              ),
+              if (onRemove == null)
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(start: 8, end: 8),
+                  child: Icon(Icons.open_in_new, size: 18, color: scheme.onSurfaceVariant),
+                )
+              else
+                IconButton(
+                  tooltip: s.remove,
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.close, size: 20),
+                  onPressed: onRemove,
+                ),
+            ],
           ),
-          child: Icon(style.icon, color: style.color),
         ),
-        title: Text(attachment.originalName, maxLines: 1, overflow: TextOverflow.ellipsis),
-        subtitle: Text('$type · ${s.digits(formatBytes(attachment.sizeBytes))}'),
-        trailing: onRemove == null
-            ? Icon(Icons.open_in_new, size: 18, color: scheme.onSurfaceVariant)
-            : IconButton(tooltip: s.remove, icon: const Icon(Icons.close), onPressed: onRemove),
       ),
     );
   }

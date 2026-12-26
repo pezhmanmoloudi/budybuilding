@@ -3,7 +3,7 @@ import 'package:sqflite/sqflite.dart';
 
 class AppDatabase {
   static const fileName = 'budybuling.db';
-  static const schemaVersion = 5;
+  static const schemaVersion = 6;
 
   static final _whitespace = RegExp(r'\s+');
 
@@ -27,6 +27,7 @@ class AppDatabase {
     await _migrateToV3(db);
     await _migrateToV4(db);
     await _migrateToV5(db);
+    await _migrateToV6(db);
   }
 
   static Future<void> _upgradeSchema(Database db, int oldVersion, int newVersion) async {
@@ -34,6 +35,7 @@ class AppDatabase {
     if (oldVersion < 3) await _migrateToV3(db);
     if (oldVersion < 4) await _migrateToV4(db);
     if (oldVersion < 5) await _migrateToV5(db);
+    if (oldVersion < 6) await _migrateToV6(db);
   }
 
   static Future<void> _createV1(Database db) async {
@@ -159,6 +161,10 @@ class AppDatabase {
 
   static Future<void> _migrateToV5(Database db) async {
     await db.execute('ALTER TABLE athletes ADD COLUMN email TEXT');
+  }
+
+  static Future<void> _migrateToV6(Database db) async {
+    await db.execute('ALTER TABLE measurements ADD COLUMN tuition REAL');
   }
 
   static (String, String) splitFullName(String fullName) {

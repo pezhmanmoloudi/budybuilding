@@ -80,6 +80,11 @@ Future<void> _createV4Tables(Database db) async {
   await db.execute("ALTER TABLE measurements ADD COLUMN title TEXT NOT NULL DEFAULT ''");
 }
 
+Future<void> _createV5Tables(Database db) async {
+  await _createV4Tables(db);
+  await db.execute('ALTER TABLE athletes ADD COLUMN email TEXT');
+}
+
 Future<Database> _openLegacy(String path, int version, Future<void> Function(Database) create) =>
     databaseFactoryFfi.openDatabase(
       path,
@@ -249,6 +254,7 @@ void main() {
     expect(records.first[MeasureField.chest], 105);
     expect(records.first.notes, 'New cycle');
     expect(records.first.title, 'Cycle 2');
+    expect(records.first[MeasureField.tuition], isNull);
     expect((await repository.listAthletes()).single.latestWeightKg, 79);
 
     await repository.deleteMeasurements([second]);
@@ -323,7 +329,7 @@ void main() {
       addTearDown(upgraded.close);
       final repo = AthleteRepository(upgraded, storage);
 
-      expect(await upgraded.getVersion(), 5);
+      expect(await upgraded.getVersion(), 6);
       final ali = (await repo.getAthlete(1))!;
       expect((ali.firstName, ali.lastName, ali.phone), ('Ali', 'Reza   Ahmadi', '0912'));
       expect(ali.latestWeightKg, 80);
@@ -399,7 +405,7 @@ void main() {
     addTearDown(upgraded.close);
     final repo = AthleteRepository(upgraded, storage);
 
-    expect(await upgraded.getVersion(), 5);
+    expect(await upgraded.getVersion(), 6);
     expect((await repo.measurementsOf(1)).map((m) => m.id), [newer, oldest]);
     final attachment = (await repo.attachmentsOf(1)).single;
     expect(attachment.measurementId, oldest);
@@ -444,7 +450,7 @@ void main() {
     addTearDown(upgraded.close);
     final repo = AthleteRepository(upgraded, storage);
 
-    expect(await upgraded.getVersion(), 5);
+    expect(await upgraded.getVersion(), 6);
     final record = (await repo.measurementsOf(1)).single;
     expect(record.title, '2026/11/01');
     expect(record[MeasureField.weight], 80);
@@ -489,7 +495,7 @@ void main() {
     addTearDown(upgraded.close);
     final repo = AthleteRepository(upgraded, storage);
 
-    expect(await upgraded.getVersion(), 5);
+    expect(await upgraded.getVersion(), 6);
     final ali = (await repo.getAthlete(1))!;
     expect((ali.fullName, ali.phone, ali.email, ali.latestWeightKg), ('Ali Rezaei', '0912', null, 80));
     final record = (await repo.measurementsOf(1)).single;
@@ -497,6 +503,68 @@ void main() {
     final attachment = (await repo.attachmentsOf(1)).single;
     expect(attachment.measurementId, recordId);
     expect(storage.resolve(attachment.relPath).existsSync(), isTrue);
+  });
+
+  test('v5 to v6 adds an empty tuition and keeps athletes, emails, titles, check-ins and attachments', () async {
+    final legacyPath = p.join(tempDir.path, 'v5.db');
+    final legacy = await _openLegacy(legacyPath, 5, _createV5Tables);
+    await legacy.insert('athletes', {
+      'id': 1,
+      'full_name': 'Ali Rezaei',
+      'first_name': 'Ali',
+      'last_name': 'Rezaei',
+      'phone': '0912',
+      'email': 'ali@example.com',
+      'created_at': 1000,
+      'updated_at': 1000,
+    });
+    final recordId = await legacy.insert('measurements', {
+      'athlete_id': 1,
+      'title': 'Cycle 1',
+      'recorded_at': 1000,
+      'weight_kg': 80,
+      'body_fat_pct': 15,
+      'created_at': 1000,
+      'updated_at': 1000,
+    });
+    final photo = await importSample('front.jpg', AttachmentCategory.media);
+    await legacy.insert('attachments', {
+      'athlete_id': 1,
+      'measurement_id': recordId,
+      'category': 'media',
+      'media_type': 'image',
+      'rel_path': photo.relPath,
+      'original_name': photo.originalName,
+      'created_at': 1000,
+    });
+    await legacy.close();
+
+    final upgraded = await AppDatabase.open(factory: databaseFactoryFfi, path: legacyPath);
+    addTearDown(upgraded.close);
+    final repo = AthleteRepository(upgraded, storage);
+
+    expect(await upgraded.getVersion(), 6);
+    final ali = (await repo.getAthlete(1))!;
+    expect((ali.fullName, ali.phone, ali.email, ali.latestWeightKg), ('Ali Rezaei', '0912', 'ali@example.com', 80));
+    expect((await upgraded.query('measurements')).single['tuition'], isNull);
+    final record = (await repo.measurementsOf(1)).single;
+    expect((record.id, record.title), (recordId, 'Cycle 1'));
+    expect(record.values, {MeasureField.weight: 80, MeasureField.bodyFat: 15});
+    final attachment = (await repo.attachmentsOf(1)).single;
+    expect(attachment.measurementId, recordId);
+    expect(storage.resolve(attachment.relPath).existsSync(), isTrue);
+
+    await repo.saveMeasurement(Measurement(
+      id: record.id,
+      athleteId: 1,
+      title: record.title,
+      recordedAt: record.recordedAt,
+      values: {...record.values, MeasureField.tuition: 2500000},
+      createdAt: record.createdAt,
+      updatedAt: DateTime.now(),
+    ));
+    expect((await repo.measurementsOf(1)).single[MeasureField.tuition], 2500000);
+    expect((await repo.attachmentsOf(1)).single.measurementId, recordId);
   });
 
   test('splitFullName splits on the first whitespace', () {

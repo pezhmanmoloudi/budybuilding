@@ -8,7 +8,9 @@ import 'package:budybuling/screens/home_screen.dart';
 import 'package:budybuling/screens/measurement_form_screen.dart';
 import 'package:budybuling/services/file_storage.dart';
 import 'package:budybuling/services/settings_controller.dart';
+import 'package:budybuling/widgets/document_tile.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -19,6 +21,8 @@ class FakeAthleteRepository implements AthleteRepository {
 
   final List<Athlete> _athletes;
   final List<Measurement> _measurements;
+
+  List<Measurement> get measurementsOfSync => List.of(_measurements);
   final List<int> deletedIds = [];
   final List<Measurement> savedMeasurements = [];
   final List<int> deletedMeasurementIds = [];
@@ -83,7 +87,7 @@ Athlete _athlete(int id, String first, String last, {String? phone, String? emai
       updatedAt: DateTime(2026, 1, id),
     );
 
-FakeAthleteRepository _aliWithCheckIn() => FakeAthleteRepository(
+FakeAthleteRepository _aliWithCheckIn({double? tuition}) => FakeAthleteRepository(
       [_athlete(1, 'Ali', 'Rezaei', phone: '0912', email: 'ali@example.com', weight: 80)],
       [
         Measurement(
@@ -91,7 +95,11 @@ FakeAthleteRepository _aliWithCheckIn() => FakeAthleteRepository(
           athleteId: 1,
           title: 'Cycle 1 start',
           recordedAt: DateTime(2026, 11, 1),
-          values: const {MeasureField.weight: 80, MeasureField.chest: 104},
+          values: {
+            MeasureField.weight: 80,
+            MeasureField.chest: 104,
+            if (tuition != null) MeasureField.tuition: tuition
+          },
           createdAt: DateTime(2026, 11, 1),
           updatedAt: DateTime(2026, 11, 1),
         ),
@@ -117,6 +125,36 @@ Future<void> _pumpApp(
       splashDuration: splash,
     ),
   );
+}
+
+Attachment _attachment(String name, {bool media = false, bool video = false}) => Attachment(
+      category: media ? AttachmentCategory.media : AttachmentCategory.document,
+      isVideo: video,
+      relPath: 'attachments/missing_$name',
+      originalName: name,
+      sizeBytes: 2048,
+      createdAt: DateTime(2026, 11, 1),
+    );
+
+Future<void> _pumpForm(WidgetTester tester, {required Locale locale, required List<Attachment> attachments}) async {
+  tester.view.physicalSize = const Size(800, 3000);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(
+    MaterialApp(
+      locale: locale,
+      supportedLocales: SettingsController.supportedLocales,
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      home: MeasurementFormScreen(
+        repository: FakeAthleteRepository(),
+        storage: FileStorage(Directory.systemTemp),
+        athleteId: 1,
+        measurement: _aliWithCheckIn().measurementsOfSync.single,
+        attachments: attachments,
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
 }
 
 TextDirection _homeDirection(WidgetTester tester) => Directionality.of(tester.element(find.byType(HomeScreen)));
@@ -495,5 +533,147 @@ void main() {
     await tester.pumpAndSettle();
     final saved = repository.savedAthletes.single;
     expect((saved.firstName, saved.email), ('Sara', 'sara@example.com'));
+  });
+
+  testWidgets('athlete preview shows name and phone only, without weight', (tester) async {
+    final settings = await _settings({SettingsController.localeKey: 'en'});
+    await _pumpApp(tester, settings: settings, repository: _aliWithCheckIn());
+    await tester.pumpAndSettle();
+
+    expect(find.text('Ali Rezaei'), findsOneWidget);
+    expect(find.text('0912'), findsOneWidget);
+    expect(find.textContaining('kg'), findsNothing);
+    expect(find.textContaining('80'), findsNothing);
+  });
+
+  Future<void> openAli(WidgetTester tester, {String? locale, double? tuition}) async {
+    final settings = await _settings({if (locale != null) SettingsController.localeKey: locale});
+    await _pumpApp(tester, settings: settings, repository: _aliWithCheckIn(tuition: tuition));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ali Rezaei'));
+    await tester.pumpAndSettle();
+  }
+
+  void expectTitleBesideDate(WidgetTester tester, String date, {required bool dateAfterInLtr}) {
+    final title = find.text('Cycle 1 start');
+    final dateText = find.text(date);
+    final row = find.ancestor(of: title, matching: find.byType(Row)).first;
+    expect(find.descendant(of: row, matching: dateText), findsOneWidget);
+    expect(tester.getCenter(title).dy, closeTo(tester.getCenter(dateText).dy, 4));
+    final dateX = tester.getCenter(dateText).dx;
+    final titleX = tester.getCenter(title).dx;
+    expect(dateAfterInLtr ? dateX > titleX : dateX < titleX, isTrue);
+  }
+
+  testWidgets('check-in preview shows the title with the date beside it in English', (tester) async {
+    await openAli(tester, locale: 'en');
+    expectTitleBesideDate(tester, '2026/11/01', dateAfterInLtr: true);
+  });
+
+  testWidgets('check-in preview puts the date to the left of the title in Persian RTL', (tester) async {
+    await openAli(tester);
+    expectTitleBesideDate(tester, '۲۰۲۶/۱۱/۰۱', dateAfterInLtr: false);
+  });
+
+  testWidgets('check-in preview shows tuition only when it is set', (tester) async {
+    await openAli(tester, locale: 'en');
+    expect(find.text('Tuition'), findsNothing);
+  });
+
+  testWidgets('check-in preview shows a set tuition', (tester) async {
+    await openAli(tester, locale: 'en', tuition: 2500000);
+    expect(find.text('Tuition'), findsOneWidget);
+    expect(find.text('2500000'), findsOneWidget);
+  });
+
+  testWidgets('tuition sits next to body fat, is optional and accepts only numbers', (tester) async {
+    final repository = _aliWithCheckIn();
+    await openNewCheckIn(tester, repository);
+    final tuition = find.byKey(const Key('field_tuition'));
+    final bodyFat = find.byKey(const Key('field_bodyFat'));
+    await tester.ensureVisible(tuition);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Tuition'), findsOneWidget);
+    expect(tester.getTopLeft(tuition).dy, tester.getTopLeft(bodyFat).dy);
+    expect(tester.getCenter(tuition).dx, greaterThan(tester.getCenter(bodyFat).dx));
+
+    await tester.enterText(find.byKey(const Key('field_title')), 'Monthly fee');
+    await tester.enterText(find.byKey(const Key('field_bodyFat')), '15');
+    await tester.tap(find.byKey(const Key('save')));
+    await tester.pumpAndSettle();
+    expect(repository.savedMeasurements.single.values, {MeasureField.bodyFat: 15});
+  });
+
+  testWidgets('invalid tuition blocks saving and Persian digits are saved', (tester) async {
+    final repository = _aliWithCheckIn();
+    await openNewCheckIn(tester, repository);
+    final tuition = find.byKey(const Key('field_tuition'));
+
+    await tester.enterText(find.byKey(const Key('field_title')), 'Monthly fee');
+    await tester.ensureVisible(tuition);
+    await tester.enterText(tuition, 'abc');
+    await tester.tap(find.byKey(const Key('save')));
+    await tester.pumpAndSettle();
+    expect(find.text('Enter a valid number'), findsOneWidget);
+    expect(repository.savedMeasurements, isEmpty);
+
+    await tester.enterText(tuition, '۲۵۰۰۰۰۰');
+    await tester.tap(find.byKey(const Key('save')));
+    await tester.pumpAndSettle();
+    expect(repository.savedMeasurements.single.values, {MeasureField.tuition: 2500000});
+  });
+
+  testWidgets('tuition label is Persian in the Persian locale', (tester) async {
+    await openAli(tester);
+    await tester.tap(find.byKey(const Key('add_record')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('field_tuition')));
+    expect(
+      find.descendant(of: find.byKey(const Key('field_tuition')), matching: find.text('شهریه')),
+      findsOneWidget,
+    );
+  });
+
+  final formAttachments = [
+    _attachment('front.jpg', media: true),
+    _attachment('pose.mp4', media: true, video: true),
+    _attachment('plan.pdf'),
+  ];
+
+  testWidgets('form lists attachments as compact rows stacked one per row', (tester) async {
+    await _pumpForm(tester, locale: const Locale('en'), attachments: formAttachments);
+
+    expect(find.byType(GridView), findsNothing);
+    final tiles = find.byType(DocumentTile);
+    expect(tiles, findsNWidgets(3));
+    final rects = [for (var i = 0; i < 3; i++) tester.getRect(tiles.at(i))];
+    for (final rect in rects) {
+      expect(rect.left, rects.first.left);
+      expect(rect.width, rects.first.width);
+      expect(rect.height, lessThanOrEqualTo(72));
+    }
+    expect(rects[0].top < rects[1].top && rects[1].top < rects[2].top, isTrue);
+    for (var i = 0; i < 3; i++) {
+      expect(find.descendant(of: tiles.at(i), matching: find.byTooltip('Remove')), findsOneWidget);
+    }
+    expect(find.text('JPG · 2.0 KB'), findsOneWidget);
+    expect(find.text('MP4 · 2.0 KB'), findsOneWidget);
+    expect(find.text('PDF · 2.0 KB'), findsOneWidget);
+
+    await tester.tap(find.descendant(of: tiles.first, matching: find.byTooltip('Remove')));
+    await tester.pumpAndSettle();
+    expect(find.byType(DocumentTile), findsNWidgets(2));
+    expect(find.text('front.jpg'), findsNothing);
+  });
+
+  testWidgets('compact attachment rows mirror in Persian RTL', (tester) async {
+    await _pumpForm(tester, locale: const Locale('fa'), attachments: formAttachments);
+
+    final tile = find.byType(DocumentTile).first;
+    final name = find.descendant(of: tile, matching: find.text('front.jpg'));
+    final remove = find.descendant(of: tile, matching: find.byTooltip('حذف'));
+    expect(tester.getCenter(remove).dx, lessThan(tester.getCenter(name).dx));
+    expect(tester.getTopRight(name).dx, lessThan(tester.getTopRight(tile).dx - 40));
   });
 }

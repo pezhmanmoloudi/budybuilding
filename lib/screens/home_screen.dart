@@ -6,7 +6,6 @@ import '../l10n/strings.dart';
 import '../services/file_storage.dart';
 import '../services/settings_controller.dart';
 import '../utils/athlete_search.dart';
-import '../utils/text_utils.dart';
 import '../widgets/app_logo.dart';
 import '../widgets/confirm_delete_dialog.dart';
 import '../widgets/empty_state.dart';
@@ -402,29 +401,11 @@ class _AthleteCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (athlete.latestWeightKg != null)
-                  _InfoChip(label: '${s.digits(formatNumber(athlete.latestWeightKg!))} ${s.kg}'),
               ],
             ),
           ),
         ),
       ),
-    );
-  }
-}
-
-class _InfoChip extends StatelessWidget {
-  const _InfoChip({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(color: scheme.surface, borderRadius: BorderRadius.circular(20)),
-      child: Text(label, style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
     );
   }
 }

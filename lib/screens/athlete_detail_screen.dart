@@ -390,15 +390,17 @@ class _MeasurementCard extends StatelessWidget {
                     Icon(selected ? Icons.check_circle : Icons.event_outlined, size: 18, color: scheme.primary),
                     const SizedBox(width: 6),
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                      child: Row(
                         children: [
-                          Text(
-                            measurement.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+                          Flexible(
+                            child: Text(
+                              measurement.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+                            ),
                           ),
+                          const SizedBox(width: 8),
                           Text(
                             s.date(measurement.recordedAt),
                             style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),

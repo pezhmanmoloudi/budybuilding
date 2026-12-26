@@ -49,7 +49,6 @@ class S {
   String get phone => _t('Phone number', 'شماره تلفن');
   String get email => _t('Email', 'ایمیل');
   String get invalidEmail => _t('Enter a valid email', 'یک ایمیل معتبر وارد کنید');
-  String get kg => _t('kg', 'کیلو');
   String get records => _t('Check-ins', 'سوابق اندازه‌گیری');
   String get addRecord => _t('Add check-in', 'افزودن اندازه‌گیری');
   String get editRecord => _t('Edit check-in', 'ویرایش اندازه‌گیری');
@@ -106,6 +105,7 @@ class S {
         MeasureField.thigh => _t('Thigh (cm)', 'ران (سانتی‌متر)'),
         MeasureField.calf => _t('Calf (cm)', 'ساق پا (سانتی‌متر)'),
         MeasureField.bodyFat => _t('Body fat (%)', 'چربی بدن (٪)'),
+        MeasureField.tuition => _t('Tuition', 'شهریه'),
       };
 
   String recordSortLabel(RecordSort sort) => switch (sort) {
